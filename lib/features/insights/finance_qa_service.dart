@@ -1,6 +1,7 @@
 import 'package:finlog/core/database/app_database.dart';
 import 'package:finlog/core/models/category.dart';
 import 'package:finlog/core/models/transaction_model.dart';
+import 'package:finlog/core/utils/budget_evaluator.dart';
 import 'package:finlog/core/utils/currency_formatter.dart';
 import 'package:finlog/core/utils/safe_spend_calculator.dart';
 import 'package:finlog/features/parser/models/parse_models.dart';
@@ -46,6 +47,8 @@ class FinanceQaService {
         return _answerTopCategories(query, current);
       case FinanceQueryType.safeSpendToday:
         return _answerSafeSpendToday(query, current);
+      case FinanceQueryType.budgetEvaluation:
+        return _answerBudgetEvaluation(query, current);
     }
   }
 
@@ -375,6 +378,54 @@ class FinanceQaService {
           'Jatah harian ${CurrencyFormatter.formatRupiah(snapshot.dailyAllowance)}, terpakai hari ini ${CurrencyFormatter.formatRupiah(snapshot.spentToday)}. Sisa budget bulan ini ${CurrencyFormatter.formatRupiah(snapshot.remainingMonth)} untuk ${snapshot.daysRemainingInMonth} hari lagi.',
       highlightValue: CurrencyFormatter.formatRupiah(snapshot.safeToSpendToday),
       isPositive: snapshot.status == SafeSpendStatus.aman,
+      timestamp: now,
+    );
+  }
+
+  Future<QaAnswer> _answerBudgetEvaluation(
+    FinanceQuery query,
+    DateTime now,
+  ) async {
+    final timeframe = query.timeframe == QueryTimeframe.lastMonth
+        ? QueryTimeframe.lastMonth
+        : QueryTimeframe.thisMonth;
+    final (start, end) = _dateRange(timeframe, now);
+    final periodMonth = timeframe == QueryTimeframe.lastMonth
+        ? DateTime(now.year, now.month - 1, 1)
+        : DateTime(now.year, now.month, 1);
+
+    final settings = await _db.getBudgetSettings();
+    final totalIncome = await _db.sumTransactions(
+      type: TransactionType.income,
+      startDate: start,
+      endDate: end,
+    );
+    final totalExpense = await _db.sumTransactions(
+      type: TransactionType.expense,
+      startDate: start,
+      endDate: end,
+    );
+    final breakdown = await _db.getExpenseBreakdown(
+      startDate: start ?? DateTime(2000),
+      endDate: end ?? now,
+    );
+
+    final eval = BudgetEvaluator.evaluate(
+      periodMonth: periodMonth,
+      totalIncome: totalIncome,
+      totalExpense: totalExpense,
+      breakdown: breakdown,
+      currentSettings: settings,
+      periodLabelOverride: timeframe.label,
+    );
+
+    final summaryBody = eval.insights.take(2).join(' ');
+    return QaAnswer(
+      question: query.rawQuestion,
+      headline: 'Evaluasi Keuangan (${timeframe.label})',
+      body: summaryBody,
+      highlightValue: eval.healthStatus.label,
+      isPositive: eval.healthStatus == BudgetHealthStatus.sehat,
       timestamp: now,
     );
   }

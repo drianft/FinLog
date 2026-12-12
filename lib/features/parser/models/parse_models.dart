@@ -137,7 +137,8 @@ enum FinanceQueryType {
   walletBalance('wallet_balance'),
   affordabilityCheck('affordability_check'),
   topCategories('top_categories'),
-  safeSpendToday('safe_spend_today');
+  safeSpendToday('safe_spend_today'),
+  budgetEvaluation('budget_evaluation');
 
   const FinanceQueryType(this.value);
 

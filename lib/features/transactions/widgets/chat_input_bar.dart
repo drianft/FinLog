@@ -24,6 +24,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
     'Jajan 15 ribu indomaret',
     'Makan siang 35rb sama parkir 5k',
     'Topup gopay 100rb dari bca',
+    'Evaluasi keuanganku bulan ini',
     'Aman gak beli sepatu 300rb?',
     'Bulan ini habis berapa buat jajan?',
   ];

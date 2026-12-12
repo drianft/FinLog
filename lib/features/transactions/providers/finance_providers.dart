@@ -6,6 +6,7 @@ import 'package:finlog/core/models/category.dart';
 import 'package:finlog/core/models/merchant_rule.dart';
 import 'package:finlog/core/models/transaction_model.dart';
 import 'package:finlog/core/models/wallet.dart';
+import 'package:finlog/core/utils/budget_evaluator.dart';
 import 'package:finlog/core/utils/safe_spend_calculator.dart';
 import 'package:finlog/features/insights/finance_qa_service.dart';
 import 'package:finlog/features/parser/ai_parser_service.dart';
@@ -117,6 +118,8 @@ class FinanceState {
     required this.summaryMonthExpense,
     required this.summaryMonthIncome,
     required this.monthlyBreakdown,
+    required this.budgetEvaluation,
+    required this.summaryEvaluation,
   });
 
   final List<Wallet> wallets;
@@ -132,6 +135,8 @@ class FinanceState {
   final int summaryMonthExpense;
   final int summaryMonthIncome;
   final List<CategoryBreakdown> monthlyBreakdown;
+  final BudgetEvaluation budgetEvaluation;
+  final BudgetEvaluation summaryEvaluation;
 
   int get totalBalance => wallets.fold(0, (sum, w) => sum + w.balance);
 
@@ -184,6 +189,9 @@ class FinanceController extends AsyncNotifier<FinanceState> {
     final startOfToday = DateTime(now.year, now.month, now.day);
     final endOfToday = DateTime(now.year, now.month, now.day, 23, 59, 59, 999);
 
+    final startOfPrevMonth = DateTime(now.year, now.month - 1, 1);
+    final endOfPrevMonth = DateTime(now.year, now.month, 0, 23, 59, 59, 999);
+
     final summaryStart = DateTime(_summaryMonth.year, _summaryMonth.month, 1);
     final summaryEnd = DateTime(
       _summaryMonth.year,
@@ -227,6 +235,21 @@ class FinanceController extends AsyncNotifier<FinanceState> {
         endDate: summaryEnd,
       ),
       db.getExpenseBreakdown(startDate: summaryStart, endDate: summaryEnd),
+      db.getExpenseBreakdown(startDate: startOfMonth, endDate: endOfToday),
+      db.sumTransactions(
+        type: TransactionType.income,
+        startDate: startOfPrevMonth,
+        endDate: endOfPrevMonth,
+      ),
+      db.sumTransactions(
+        type: TransactionType.expense,
+        startDate: startOfPrevMonth,
+        endDate: endOfPrevMonth,
+      ),
+      db.getExpenseBreakdown(
+        startDate: startOfPrevMonth,
+        endDate: endOfPrevMonth,
+      ),
     ]);
 
     final wallets = results[0] as List<Wallet>;
@@ -240,12 +263,36 @@ class FinanceController extends AsyncNotifier<FinanceState> {
     final summaryMonthExpense = results[8] as int;
     final summaryMonthIncome = results[9] as int;
     final monthlyBreakdown = results[10] as List<CategoryBreakdown>;
+    final thisMonthBreakdown = results[11] as List<CategoryBreakdown>;
+    final prevMonthIncome = results[12] as int;
+    final prevMonthExpense = results[13] as int;
+    final prevMonthBreakdown = results[14] as List<CategoryBreakdown>;
 
     final safeSpend = SafeSpendCalculator.calculate(
       settings: budgetSettings,
       spentThisMonth: spentThisMonth,
       spentToday: spentToday,
       now: now,
+    );
+
+    final usePrevMonthBaseline = incomeThisMonth == 0 &&
+        spentThisMonth == 0 &&
+        (prevMonthIncome > 0 || prevMonthExpense > 0);
+
+    final budgetEvaluation = BudgetEvaluator.evaluate(
+      periodMonth: usePrevMonthBaseline ? startOfPrevMonth : startOfMonth,
+      totalIncome: usePrevMonthBaseline ? prevMonthIncome : incomeThisMonth,
+      totalExpense: usePrevMonthBaseline ? prevMonthExpense : spentThisMonth,
+      breakdown: usePrevMonthBaseline ? prevMonthBreakdown : thisMonthBreakdown,
+      currentSettings: budgetSettings,
+    );
+
+    final summaryEvaluation = BudgetEvaluator.evaluate(
+      periodMonth: _summaryMonth,
+      totalIncome: summaryMonthIncome,
+      totalExpense: summaryMonthExpense,
+      breakdown: monthlyBreakdown,
+      currentSettings: budgetSettings,
     );
 
     return FinanceState(
@@ -262,6 +309,8 @@ class FinanceController extends AsyncNotifier<FinanceState> {
       summaryMonthExpense: summaryMonthExpense,
       summaryMonthIncome: summaryMonthIncome,
       monthlyBreakdown: monthlyBreakdown,
+      budgetEvaluation: budgetEvaluation,
+      summaryEvaluation: summaryEvaluation,
     );
   }
 

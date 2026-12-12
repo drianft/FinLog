@@ -300,10 +300,21 @@ class LocalRegexParser {
 
     final hasQuestionCue = lower.contains('?') ||
         RegExp(
-          r'\b(berapa|brp|gimana|bagaimana|cek|sisa|total|habis|abis|keluar|boros|terbesar|terbanyak)\b',
+          r'\b(berapa|brp|gimana|bagaimana|cek|sisa|total|habis|abis|keluar|boros|terbesar|terbanyak|evaluasi|kesehatan\s*keuangan|pengeluaran\s*penting)\b',
         ).hasMatch(lower);
 
     if (!hasQuestionCue) return null;
+
+    final isEvaluationQuestion = RegExp(
+      r'(evaluasi|kesehatan\s*keuangan|pengeluaran\s*penting|rekomendasi\s*budget|saran\s*budget|gimana\s*keuangan)',
+    ).hasMatch(lower);
+    if (isEvaluationQuestion) {
+      return FinanceQuery(
+        queryType: FinanceQueryType.budgetEvaluation,
+        timeframe: _extractTimeframe(lower),
+        rawQuestion: input,
+      );
+    }
 
     // Avoid treating clear transaction statements like "cek listrik 200rb" as query
     // unless query phrases are unmistakably present.

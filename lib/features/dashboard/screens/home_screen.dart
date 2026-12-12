@@ -218,6 +218,7 @@ class HomeScreen extends ConsumerWidget {
     final updated = await showBudgetSettingsSheet(
       context,
       initial: finance.budgetSettings,
+      evaluation: finance.budgetEvaluation,
     );
     if (updated != null) {
       await ref

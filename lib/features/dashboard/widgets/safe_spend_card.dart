@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:finlog/core/models/budget_settings.dart';
 import 'package:finlog/core/theme/app_theme.dart';
+import 'package:finlog/core/utils/budget_evaluator.dart';
 import 'package:finlog/core/utils/currency_formatter.dart';
 import 'package:finlog/core/utils/safe_spend_calculator.dart';
 
@@ -197,18 +198,30 @@ class _MiniMetric extends StatelessWidget {
 Future<BudgetSettings?> showBudgetSettingsSheet(
   BuildContext context, {
   required BudgetSettings initial,
+  BudgetEvaluation? evaluation,
+  bool prefillRecommendation = false,
 }) {
   return showModalBottomSheet<BudgetSettings>(
     context: context,
     isScrollControlled: true,
-    builder: (context) => _BudgetSettingsSheet(initial: initial),
+    builder: (context) => _BudgetSettingsSheet(
+      initial: initial,
+      evaluation: evaluation,
+      prefillRecommendation: prefillRecommendation,
+    ),
   );
 }
 
 class _BudgetSettingsSheet extends StatefulWidget {
-  const _BudgetSettingsSheet({required this.initial});
+  const _BudgetSettingsSheet({
+    required this.initial,
+    this.evaluation,
+    this.prefillRecommendation = false,
+  });
 
   final BudgetSettings initial;
+  final BudgetEvaluation? evaluation;
+  final bool prefillRecommendation;
 
   @override
   State<_BudgetSettingsSheet> createState() => _BudgetSettingsSheetState();
@@ -222,12 +235,18 @@ class _BudgetSettingsSheetState extends State<_BudgetSettingsSheet> {
   @override
   void initState() {
     super.initState();
-    _monthlyController =
-        TextEditingController(text: widget.initial.monthlyBudget.toString());
-    _fixedBillsController =
-        TextEditingController(text: widget.initial.fixedBills.toString());
-    _savingsController =
-        TextEditingController(text: widget.initial.savingsTarget.toString());
+    final rec = widget.prefillRecommendation
+        ? widget.evaluation?.recommendation
+        : null;
+    _monthlyController = TextEditingController(
+      text: (rec?.monthlyBudget ?? widget.initial.monthlyBudget).toString(),
+    );
+    _fixedBillsController = TextEditingController(
+      text: (rec?.fixedBills ?? widget.initial.fixedBills).toString(),
+    );
+    _savingsController = TextEditingController(
+      text: (rec?.savingsTarget ?? widget.initial.savingsTarget).toString(),
+    );
   }
 
   @override
@@ -243,12 +262,22 @@ class _BudgetSettingsSheetState extends State<_BudgetSettingsSheet> {
     return int.tryParse(cleaned) ?? 0;
   }
 
+  void _applyRecommendation(BudgetRecommendation rec) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _monthlyController.text = rec.monthlyBudget.toString();
+      _fixedBillsController.text = rec.fixedBills.toString();
+      _savingsController.text = rec.savingsTarget.toString();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final monthly = _parseInt(_monthlyController.text);
     final bills = _parseInt(_fixedBillsController.text);
     final savings = _parseInt(_savingsController.text);
     final spendable = (monthly - bills - savings).clamp(0, monthly);
+    final eval = widget.evaluation;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -270,7 +299,14 @@ class _BudgetSettingsSheetState extends State<_BudgetSettingsSheet> {
               'Dipakai untuk menghitung indikator "Aman Jajan Hari Ini".',
               style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
             ),
-            const SizedBox(height: 16),
+            if (eval != null) ...[
+              const SizedBox(height: 14),
+              _EvaluationBanner(
+                evaluation: eval,
+                onApply: () => _applyRecommendation(eval.recommendation),
+              ),
+            ],
+            const SizedBox(height: 14),
             _AmountField(
               label: 'Total Budget / Pemasukan Bulanan',
               controller: _monthlyController,
@@ -341,6 +377,172 @@ class _BudgetSettingsSheetState extends State<_BudgetSettingsSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _EvaluationBanner extends StatelessWidget {
+  const _EvaluationBanner({
+    required this.evaluation,
+    required this.onApply,
+  });
+
+  final BudgetEvaluation evaluation;
+  final VoidCallback onApply;
+
+  @override
+  Widget build(BuildContext context) {
+    final rec = evaluation.recommendation;
+    final statusColor = switch (evaluation.healthStatus) {
+      BudgetHealthStatus.sehat => AppTheme.incomeGreen,
+      BudgetHealthStatus.cukup => AppTheme.warningAmber,
+      BudgetHealthStatus.perluEvaluasi => AppTheme.expenseRed,
+      BudgetHealthStatus.belumCukupData => Colors.grey.shade600,
+    };
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.analytics_outlined,
+                size: 16,
+                color: AppTheme.primarySeed,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Evaluasi ${evaluation.periodLabel}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  evaluation.healthStatus.label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: statusColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _EvalStat(
+                  label: 'Pemasukan',
+                  value: CurrencyFormatter.formatCompact(evaluation.totalIncome),
+                  color: AppTheme.incomeGreen,
+                ),
+              ),
+              Expanded(
+                child: _EvalStat(
+                  label: 'Penting',
+                  value: CurrencyFormatter.formatCompact(
+                    evaluation.essentialExpense,
+                  ),
+                  color: AppTheme.primarySeed,
+                ),
+              ),
+              Expanded(
+                child: _EvalStat(
+                  label: 'Makan & Minum',
+                  value: CurrencyFormatter.formatCompact(
+                    evaluation.foodAndDrinkExpense,
+                  ),
+                  color: const Color(0xFFEA580C),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            rec.rationale,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: Colors.grey.shade700,
+              height: 1.35,
+            ),
+          ),
+          if (evaluation.hasAnyData) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onApply,
+                icon: const Icon(Icons.auto_awesome_rounded, size: 15),
+                label: Text(
+                  'Pakai Saran (${CurrencyFormatter.formatCompact(rec.monthlyBudget)} • ≈${CurrencyFormatter.formatCompact(rec.estimatedDailyAllowance)}/hari)',
+                  overflow: TextOverflow.ellipsis,
+                ),
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  side: BorderSide(
+                    color: AppTheme.primarySeed.withValues(alpha: 0.4),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _EvalStat extends StatelessWidget {
+  const _EvalStat({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
+            color: color,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:finlog/core/theme/app_theme.dart';
 import 'package:finlog/core/utils/currency_formatter.dart';
+import 'package:finlog/features/dashboard/widgets/budget_evaluation_card.dart';
+import 'package:finlog/features/dashboard/widgets/safe_spend_card.dart';
 import 'package:finlog/features/transactions/providers/finance_providers.dart';
 
 class SummaryScreen extends ConsumerWidget {
@@ -110,6 +112,36 @@ class SummaryScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: 14),
+              BudgetEvaluationCard(
+                evaluation: finance.summaryEvaluation,
+                onApplyRecommendation: () async {
+                  final updated = await showBudgetSettingsSheet(
+                    context,
+                    initial: finance.budgetSettings,
+                    evaluation: finance.summaryEvaluation,
+                    prefillRecommendation: true,
+                  );
+                  if (updated != null) {
+                    await ref
+                        .read(financeControllerProvider.notifier)
+                        .saveBudgetSettings(updated);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          const SnackBar(
+                            behavior: SnackBarBehavior.floating,
+                            duration: Duration(seconds: 2),
+                            persist: false,
+                            dismissDirection: DismissDirection.horizontal,
+                            content: Text('Rekomendasi budget diterapkan'),
+                          ),
+                        );
+                    }
+                  }
+                },
               ),
               const SizedBox(height: 20),
               const Text(

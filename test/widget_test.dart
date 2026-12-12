@@ -108,6 +108,12 @@ void main() {
     await tester.tap(find.text('Ringkasan'));
     await tester.pumpAndSettle();
     expect(find.text('Ringkasan Bulanan'), findsOneWidget);
+    expect(find.text('Evaluasi Keuangan'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Pengeluaran per Kategori'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('Pengeluaran per Kategori'), findsOneWidget);
   });
 }
