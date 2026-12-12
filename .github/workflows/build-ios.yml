@@ -1,0 +1,73 @@
+name: Build iOS (.ipa)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    name: Build Unsigned iOS IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Check Flutter version & install dependencies
+        run: |
+          flutter --version
+          flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build iOS release (no codesign)
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=API_BASE_URL="${{ secrets.API_BASE_URL }}" \
+            --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}"
+
+      - name: Package Runner.app into unsigned .ipa
+        run: |
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -a build/ios/iphoneos/Runner.app build/ipa/Payload/
+          (cd build/ipa && zip -r -y FinLog-iOS-unsigned.ipa Payload)
+          ls -lh build/ipa/FinLog-iOS-unsigned.ipa
+
+      - name: Upload .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FinLog-iOS-unsigned
+          path: build/ipa/FinLog-iOS-unsigned.ipa
+          retention-days: 30
+
+      - name: Publish GitHub Release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" build/ipa/FinLog-iOS-unsigned.ipa \
+            --title "FinLog ${GITHUB_REF_NAME}" \
+            --notes "Build iOS (.ipa unsigned) siap pasang di iPhone melalui Sideloadly atau AltStore."

@@ -207,6 +207,17 @@ flutter run
 
 </details>
 
+<details>
+<summary><strong>Install di iPhone (iOS) Tanpa Mac — via GitHub Actions + Sideloadly/AltStore</strong></summary>
+
+1. Push repo ke GitHub (branch `main`/`master` atau tag `v1.0.0`), lalu buka tab **Actions → Build iOS (.ipa)** (atau halaman **Releases** jika lewat tag).
+2. Download artifact **`FinLog-iOS-unsigned`** dan ekstrak untuk mendapatkan file `FinLog-iOS-unsigned.ipa`.
+3. Di PC Windows, install **Sideloadly** (atau **AltStore**), sambungkan iPhone via kabel USB, masukkan file `.ipa`, login menggunakan Apple ID biasa (gratis), lalu klik **Start**.
+4. Di iPhone, buka **Settings → General → VPN & Device Management** → ketuk Apple ID kamu → pilih **Trust** (pada iOS 16+, aktifkan juga **Settings → Privacy & Security → Developer Mode**).
+5. Dengan Apple ID gratis, aplikasi perlu di-refresh setiap 7 hari (bisa pakai fitur Wi-Fi refresh di Sideloadly/AltStore).
+
+</details>
+
 > [!IMPORTANT]
 > **Keamanan API Key:** `GEMINI_API_KEY` tidak pernah disimpan di kode Dart/Flutter. Kunci hanya disimpan di environment secret Supabase Edge Function, dan Flutter hanya memanggil endpoint proxy via `--dart-define=API_BASE_URL`.
 
