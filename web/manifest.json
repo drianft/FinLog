@@ -1,0 +1,35 @@
+{
+    "name": "finlog",
+    "short_name": "finlog",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#0175C2",
+    "theme_color": "#0175C2",
+    "description": "aplikasi money manager lintas platform (Android & iOS) berbasis Flutter yang menghilangkan ribetnya form pencatatan keuangan konvensional. Cukup ketik pengeluaran seperti mengirim pesan singkat—misalnya "Jajan 15 ribu indomaret" atau "Trasnfer ayah 1 juta"—dan aplikasi otomatis memecahnya menjadi nominal, kategori, dompet, serta tanggal menggunakan hybrid parser (regex offline + AI). Dilengkapi indikator harian "Aman Jajan Hari Ini", manajemen multi-dompet, dan fitur tanya keuangan berbasis percakapan.",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

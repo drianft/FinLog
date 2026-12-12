@@ -1,0 +1,113 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:finlog/core/database/app_database.dart';
+import 'package:finlog/features/transactions/providers/finance_providers.dart';
+import 'package:finlog/main.dart';
+
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  bool Function() condition, {
+  Duration timeout = const Duration(seconds: 5),
+}) async {
+  final end = DateTime.now().add(timeout);
+  while (!condition()) {
+    if (DateTime.now().isAfter(end)) {
+      break;
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() async {
+    sqfliteFfiInit();
+    await initializeDateFormatting('id_ID');
+  });
+
+  testWidgets('Chat input -> 1-Tap confirmation -> Save -> Undo -> Q&A flow',
+      (WidgetTester tester) async {
+    final db = AppDatabase(
+      databaseFactoryOverride: databaseFactoryFfi,
+      customPath: inMemoryDatabasePath,
+    );
+    addTearDown(() async {
+      await tester.runAsync(db.close);
+    });
+
+    await tester.runAsync(() => db.database);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+        ],
+        child: const FinLogApp(),
+      ),
+    );
+    await _pumpUntil(tester, () => find.text('Cash').evaluate().isNotEmpty);
+
+    // Dashboard & seeded wallets visible
+    expect(find.text('FinLog'), findsOneWidget);
+    expect(find.text('Cash'), findsOneWidget);
+    expect(find.text('BCA'), findsOneWidget);
+    expect(find.text('GoPay'), findsOneWidget);
+
+    // 1. Type casual transaction into sticky chat bar
+    await tester.enterText(
+      find.byKey(const Key('chat_input_field')),
+      'Jajan 15 ribu indomaret',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chat_send_button')));
+    await _pumpUntil(
+      tester,
+      () => find.text('Konfirmasi 1-Tap').evaluate().isNotEmpty,
+    );
+
+    // Confirmation card appears with parsed inline chips
+    expect(find.text('Konfirmasi 1-Tap'), findsOneWidget);
+    expect(find.text('Rp15.000'), findsWidgets);
+    expect(find.text('Jajan'), findsWidgets);
+
+    // 2. Tap Simpan
+    await tester.tap(find.text('Simpan'));
+    await _pumpUntil(
+      tester,
+      () => find.text('Konfirmasi 1-Tap').evaluate().isEmpty,
+    );
+
+    // Transaction persisted & Undo snackbar displayed
+    expect(find.text('Konfirmasi 1-Tap'), findsNothing);
+    expect(find.text('Urungkan'), findsOneWidget);
+    expect(find.text('Jajan 15 ribu indomaret'), findsWidgets);
+
+    // 3. Ask a finance Q&A question in the same chat bar
+    await tester.enterText(
+      find.byKey(const Key('chat_input_field')),
+      'bulan ini habis berapa buat jajan?',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chat_send_button')));
+    await _pumpUntil(
+      tester,
+      () => find.text('Pengeluaran Jajan (bulan ini)').evaluate().isNotEmpty,
+    );
+
+    expect(find.text('Pengeluaran Jajan (bulan ini)'), findsOneWidget);
+    expect(find.text('Rp15.000'), findsWidgets);
+
+    // 4. Switch to Ringkasan Bulanan tab
+    await tester.tap(find.text('Ringkasan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ringkasan Bulanan'), findsOneWidget);
+    expect(find.text('Pengeluaran per Kategori'), findsOneWidget);
+  });
+}

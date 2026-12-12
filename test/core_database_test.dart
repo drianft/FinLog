@@ -1,0 +1,191 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:finlog/core/database/app_database.dart';
+import 'package:finlog/core/models/budget_settings.dart';
+import 'package:finlog/core/models/category.dart';
+import 'package:finlog/core/models/transaction_model.dart';
+import 'package:finlog/core/utils/currency_formatter.dart';
+import 'package:finlog/core/utils/safe_spend_calculator.dart';
+
+void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+  });
+
+  group('CurrencyFormatter', () {
+    test('formats Rupiah with dot separators', () {
+      expect(CurrencyFormatter.formatRupiah(15000), 'Rp15.000');
+      expect(CurrencyFormatter.formatRupiah(1500000), 'Rp1.500.000');
+      expect(CurrencyFormatter.formatRupiah(-25000), '-Rp25.000');
+      expect(
+        CurrencyFormatter.formatRupiah(50000, showPlusSign: true),
+        '+Rp50.000',
+      );
+    });
+
+    test('formats compact Rupiah and Indonesian relative dates', () {
+      expect(CurrencyFormatter.formatCompact(1500000), 'Rp1,5 jt');
+      expect(CurrencyFormatter.formatCompact(250000), 'Rp250 rb');
+
+      final ref = DateTime(2026, 12, 13, 10, 0);
+      expect(
+        CurrencyFormatter.formatDateLabel(DateTime(2026, 12, 13), referenceDate: ref),
+        'Hari ini',
+      );
+      expect(
+        CurrencyFormatter.formatDateLabel(DateTime(2026, 12, 12), referenceDate: ref),
+        'Kemarin',
+      );
+      expect(
+        CurrencyFormatter.formatDateLabel(DateTime(2026, 12, 5), referenceDate: ref),
+        '5 Des 2026',
+      );
+    });
+  });
+
+  group('SafeSpendCalculator', () {
+    test('calculates daily allowance and safe remaining today', () {
+      final settings = BudgetSettings(
+        monthlyBudget: 3500000,
+        fixedBills: 500000,
+        savingsTarget: 0,
+        updatedAt: DateTime(2026, 12, 1),
+      );
+      // December has 31 days; on Dec 22 there are 10 days remaining (22..31).
+      final snapshot = SafeSpendCalculator.calculate(
+        settings: settings,
+        spentThisMonth: 1050000, // 1.000.000 before today + 50.000 today
+        spentToday: 50000,
+        now: DateTime(2026, 12, 22),
+      );
+
+      // Pool = 3.000.000; remaining before today = 2.000.000; / 10 days = 200.000/day
+      expect(snapshot.dailyAllowance, 200000);
+      expect(snapshot.safeToSpendToday, 150000);
+      expect(snapshot.status, SafeSpendStatus.aman);
+
+      final check = snapshot.assessPurchase(300000, totalWalletBalance: 1000000);
+      expect(check.isSafeToday, isFalse);
+      expect(check.isSafeMonthly, isTrue);
+      expect(check.hasEnoughBalance, isTrue);
+    });
+  });
+
+  group('AppDatabase seeding & atomic balances', () {
+    late AppDatabase db;
+
+    setUp(() async {
+      db = AppDatabase(
+        databaseFactoryOverride: databaseFactoryFfi,
+        customPath: inMemoryDatabasePath,
+      );
+    });
+
+    tearDown(() async {
+      await db.close();
+    });
+
+    test('seeds Indonesian wallets, categories, and budget settings', () async {
+      final wallets = await db.getWallets();
+      expect(wallets.map((w) => w.name).toList(), ['Cash', 'BCA', 'GoPay']);
+
+      final expenseCats = await db.getCategories(type: CategoryType.expense);
+      expect(
+        expenseCats.map((c) => c.name).toList(),
+        [
+          'Makan & Minum',
+          'Jajan',
+          'Transportasi',
+          'Belanja',
+          'Tagihan',
+          'Keluarga',
+          'Lainnya',
+        ],
+      );
+
+      final incomeCats = await db.getCategories(type: CategoryType.income);
+      expect(incomeCats.map((c) => c.name).toList(), ['Gaji', 'Bonus', 'Lainnya']);
+
+      final budget = await db.getBudgetSettings();
+      expect(budget.monthlyBudget, greaterThan(0));
+    });
+
+    test('updates balances atomically for income, expense, transfer, and undo', () async {
+      final wallets = await db.getWallets();
+      final cash = wallets.firstWhere((w) => w.name == 'Cash');
+      final bca = wallets.firstWhere((w) => w.name == 'BCA');
+      final gopay = wallets.firstWhere((w) => w.name == 'GoPay');
+      final categories = await db.getCategories();
+      final gaji = categories.firstWhere((c) => c.name == 'Gaji');
+      final jajan = categories.firstWhere((c) => c.name == 'Jajan');
+      final now = DateTime(2026, 12, 13, 9, 0);
+
+      // Income 5.000.000 into BCA
+      await db.insertTransaction(
+        TransactionModel(
+          type: TransactionType.income,
+          amount: 5000000,
+          categoryId: gaji.id,
+          walletId: bca.id!,
+          note: 'Gajian',
+          transactionDate: now,
+          createdAt: now,
+        ),
+      );
+
+      // Transfer 500.000 from BCA to GoPay
+      await db.insertTransaction(
+        TransactionModel(
+          type: TransactionType.transfer,
+          amount: 500000,
+          walletId: bca.id!,
+          destinationWalletId: gopay.id!,
+          note: 'Topup GoPay',
+          transactionDate: now,
+          createdAt: now,
+        ),
+      );
+
+      // Expense 15.000 from Cash
+      final snackTx = await db.insertTransaction(
+        TransactionModel(
+          type: TransactionType.expense,
+          amount: 15000,
+          categoryId: jajan.id,
+          walletId: cash.id!,
+          merchant: 'indomaret',
+          note: 'Jajan indomaret',
+          transactionDate: now,
+          createdAt: now,
+        ),
+      );
+
+      var updated = await db.getWallets();
+      expect(updated.firstWhere((w) => w.name == 'BCA').balance, 4500000);
+      expect(updated.firstWhere((w) => w.name == 'GoPay').balance, 500000);
+      expect(updated.firstWhere((w) => w.name == 'Cash').balance, -15000);
+
+      // Undo snack expense
+      await db.deleteTransaction(snackTx.id!);
+      updated = await db.getWallets();
+      expect(updated.firstWhere((w) => w.name == 'Cash').balance, 0);
+    });
+
+    test('upserts merchant rules and increments usage count', () async {
+      final jajan = (await db.getCategories(type: CategoryType.expense))
+          .firstWhere((c) => c.name == 'Jajan');
+      final belanja = (await db.getCategories(type: CategoryType.expense))
+          .firstWhere((c) => c.name == 'Belanja');
+
+      await db.upsertMerchantRule(pattern: 'Indomaret', categoryId: jajan.id!);
+      await db.upsertMerchantRule(pattern: 'indomaret', categoryId: belanja.id!);
+
+      final rules = await db.getMerchantRules();
+      expect(rules.length, 1);
+      expect(rules.first.pattern, 'indomaret');
+      expect(rules.first.categoryId, belanja.id);
+      expect(rules.first.usageCount, 2);
+    });
+  });
+}
