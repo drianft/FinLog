@@ -49,7 +49,7 @@ void main() {
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
         ],
-        child: const FinLogApp(),
+        child: const FinLogApp(showSplash: false),
       ),
     );
     await _pumpUntil(tester, () => find.text('Cash').evaluate().isNotEmpty);
@@ -115,5 +115,42 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('Pengeluaran per Kategori'), findsOneWidget);
+  });
+
+  testWidgets('SplashScreen displays FinLog branding and transitions to Home',
+      (WidgetTester tester) async {
+    final db = AppDatabase(
+      databaseFactoryOverride: databaseFactoryFfi,
+      customPath: inMemoryDatabasePath,
+    );
+    addTearDown(() async {
+      await tester.runAsync(db.close);
+    });
+
+    await tester.runAsync(() => db.database);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+        ],
+        child: const FinLogApp(
+          showSplash: true,
+          splashMinDuration: Duration(milliseconds: 250),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byKey(const Key('finlog_splash_screen')), findsOneWidget);
+    expect(find.text('Menyiapkan dompetmu...'), findsOneWidget);
+
+    await _pumpUntil(
+      tester,
+      () => find.byKey(const Key('finlog_splash_screen')).evaluate().isEmpty,
+    );
+
+    expect(find.byKey(const Key('finlog_splash_screen')), findsNothing);
+    expect(find.text('Cash'), findsOneWidget);
   });
 }

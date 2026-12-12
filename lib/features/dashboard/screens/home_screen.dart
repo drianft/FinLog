@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:finlog/core/models/transaction_model.dart';
 import 'package:finlog/core/models/wallet.dart';
 import 'package:finlog/core/theme/app_theme.dart';
+import 'package:finlog/core/widgets/finlog_logo.dart';
 import 'package:finlog/features/dashboard/widgets/safe_spend_card.dart';
 import 'package:finlog/features/insights/widgets/qa_bubble_card.dart';
 import 'package:finlog/features/parser/models/parse_models.dart';
@@ -26,17 +27,27 @@ class HomeScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: const Row(
           children: [
-            Text('FinLog'),
-            Text(
-              'Catat keuangan sekilat chat',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF64748B),
-              ),
+            FinLogLogo(
+              size: 34,
+              borderRadius: 10,
+              markScale: 1.15,
+            ),
+            SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('FinLog'),
+                Text(
+                  'Catat keuangan sekilat chat',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

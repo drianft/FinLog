@@ -195,7 +195,7 @@ flutter run
    supabase functions deploy parse-finance
    ```
 
-   *(Opsional: set secret `GEMINI_MODEL` jika ingin memakai model selain default `gemini-2.5-flash`.)*
+   *(Opsional: set secret `GEMINI_MODEL` jika ingin memakai model selain default `gemini-3.5-flash-lite`.)*
 
 2. Jalankan Flutter dengan `--dart-define`:
 
