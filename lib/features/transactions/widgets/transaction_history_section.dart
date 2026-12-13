@@ -14,6 +14,8 @@ class TransactionHistorySection extends StatefulWidget {
     required this.transactions,
     required this.filter,
     required this.onSearchChanged,
+    required this.onSelectDatePreset,
+    required this.onSelectSpecificDate,
     required this.onToggleCategory,
     required this.onToggleType,
     required this.onClearFilters,
@@ -24,6 +26,8 @@ class TransactionHistorySection extends StatefulWidget {
   final List<TransactionModel> transactions;
   final TransactionFilter filter;
   final ValueChanged<String> onSearchChanged;
+  final ValueChanged<HistoryDatePreset> onSelectDatePreset;
+  final ValueChanged<DateTime> onSelectSpecificDate;
   final ValueChanged<int?> onToggleCategory;
   final ValueChanged<TransactionType?> onToggleType;
   final VoidCallback onClearFilters;
@@ -43,6 +47,24 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
     super.dispose();
   }
 
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final initial = widget.filter.selectedDate ?? now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(now.year - 3, 1, 1),
+      lastDate: DateTime(now.year + 1, 12, 31),
+      helpText: 'Pilih tanggal riwayat',
+      cancelText: 'Batal',
+      confirmText: 'Pilih',
+    );
+    if (picked != null) {
+      HapticFeedback.selectionClick();
+      widget.onSelectSpecificDate(picked);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final expenseCategories = widget.finance.categories
@@ -50,6 +72,16 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
         .toList();
 
     final grouped = _groupByDay(widget.transactions);
+    final quickPresets = const [
+      HistoryDatePreset.all,
+      HistoryDatePreset.today,
+      HistoryDatePreset.yesterday,
+      HistoryDatePreset.last7Days,
+      HistoryDatePreset.thisMonth,
+    ];
+    final isSpecificDate =
+        widget.filter.datePreset == HistoryDatePreset.specificDate &&
+            widget.filter.selectedDate != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -103,6 +135,71 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
           ),
         ),
         const SizedBox(height: 10),
+        SizedBox(
+          height: 36,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              ...quickPresets.map((preset) {
+                final selected = widget.filter.datePreset == preset;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text(
+                      preset.label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                    selected: selected,
+                    showCheckmark: false,
+                    selectedColor: AppTheme.primarySeed.withValues(alpha: 0.16),
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) {
+                      HapticFeedback.selectionClick();
+                      widget.onSelectDatePreset(preset);
+                    },
+                  ),
+                );
+              }),
+              ActionChip(
+                avatar: Icon(
+                  Icons.calendar_today_rounded,
+                  size: 14,
+                  color: isSpecificDate
+                      ? AppTheme.primarySeed
+                      : Colors.grey.shade700,
+                ),
+                label: Text(
+                  isSpecificDate
+                      ? CurrencyFormatter.formatShortDate(
+                          widget.filter.selectedDate!,
+                        )
+                      : 'Pilih Tanggal',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight:
+                        isSpecificDate ? FontWeight.w700 : FontWeight.w500,
+                    color: isSpecificDate ? AppTheme.primarySeed : null,
+                  ),
+                ),
+                backgroundColor: isSpecificDate
+                    ? AppTheme.primarySeed.withValues(alpha: 0.14)
+                    : null,
+                side: isSpecificDate
+                    ? BorderSide(
+                        color: AppTheme.primarySeed.withValues(alpha: 0.45),
+                      )
+                    : null,
+                visualDensity: VisualDensity.compact,
+                onPressed: _pickDate,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
         SizedBox(
           height: 36,
           child: ListView(
@@ -165,7 +262,7 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
                 const SizedBox(height: 4),
                 Text(
                   widget.filter.hasActiveFilters
-                      ? 'Coba ubah kata kunci atau reset filter.'
+                      ? 'Coba ubah tanggal, kata kunci, atau reset filter.'
                       : 'Cukup ketik di kolom chat di bawah, misalnya:\n"Jajan 15 ribu indomaret"',
                   textAlign: TextAlign.center,
                   style: TextStyle(
@@ -243,10 +340,15 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
                       ),
                       itemBuilder: (context, idx) {
                         final tx = items[idx];
-                        return _TransactionTile(
+                        return TransactionTile(
                           tx: tx,
                           finance: widget.finance,
-                          onTap: () => _showDetailSheet(context, tx),
+                          onTap: () => showTransactionDetailSheet(
+                            context,
+                            tx: tx,
+                            finance: widget.finance,
+                            onDelete: () => widget.onDeleteTransaction(tx),
+                          ),
                         );
                       },
                     ),
@@ -273,98 +375,101 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
     }
     return map;
   }
+}
 
-  void _showDetailSheet(BuildContext context, TransactionModel tx) {
-    final cat = widget.finance.categoryById(tx.categoryId);
-    final wallet = widget.finance.walletById(tx.walletId);
-    final destWallet = widget.finance.walletById(tx.destinationWalletId);
+void showTransactionDetailSheet(
+  BuildContext context, {
+  required TransactionModel tx,
+  required FinanceState finance,
+  required VoidCallback onDelete,
+}) {
+  final cat = finance.categoryById(tx.categoryId);
+  final wallet = finance.walletById(tx.walletId);
+  final destWallet = finance.walletById(tx.destinationWalletId);
 
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      tx.note.isNotEmpty ? tx.note : tx.type.label,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    CurrencyFormatter.formatRupiah(
-                      tx.type == TransactionType.expense
-                          ? -tx.amount
-                          : tx.amount,
-                      showPlusSign: tx.type == TransactionType.income,
-                    ),
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: switch (tx.type) {
-                        TransactionType.expense => AppTheme.expenseRed,
-                        TransactionType.income => AppTheme.incomeGreen,
-                        TransactionType.transfer => AppTheme.transferBlue,
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _DetailRow('Tipe', tx.type.label),
-              if (cat != null) _DetailRow('Kategori', cat.name),
-              _DetailRow(
-                'Dompet',
-                tx.type == TransactionType.transfer && destWallet != null
-                    ? '${wallet?.name ?? "-"} → ${destWallet.name}'
-                    : (wallet?.name ?? '-'),
-              ),
-              if (tx.merchant != null && tx.merchant!.isNotEmpty)
-                _DetailRow('Merchant', tx.merchant!),
-              _DetailRow(
-                'Tanggal',
-                CurrencyFormatter.formatDateLabel(tx.transactionDate),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    HapticFeedback.mediumImpact();
-                    Navigator.of(context).pop();
-                    widget.onDeleteTransaction(tx);
-                  },
-                  icon: const Icon(
-                    Icons.delete_outline_rounded,
-                    color: AppTheme.expenseRed,
-                  ),
-                  label: const Text(
-                    'Hapus Transaksi',
-                    style: TextStyle(color: AppTheme.expenseRed),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppTheme.expenseRed),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+  showModalBottomSheet<void>(
+    context: context,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tx.note.isNotEmpty ? tx.note : tx.type.label,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
+                Text(
+                  CurrencyFormatter.formatRupiah(
+                    tx.type == TransactionType.expense ? -tx.amount : tx.amount,
+                    showPlusSign: tx.type == TransactionType.income,
+                  ),
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: switch (tx.type) {
+                      TransactionType.expense => AppTheme.expenseRed,
+                      TransactionType.income => AppTheme.incomeGreen,
+                      TransactionType.transfer => AppTheme.transferBlue,
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _DetailRow('Tipe', tx.type.label),
+            if (cat != null) _DetailRow('Kategori', cat.name),
+            _DetailRow(
+              'Dompet',
+              tx.type == TransactionType.transfer && destWallet != null
+                  ? '${wallet?.name ?? "-"} → ${destWallet.name}'
+                  : (wallet?.name ?? '-'),
+            ),
+            if (tx.merchant != null && tx.merchant!.isNotEmpty)
+              _DetailRow('Merchant', tx.merchant!),
+            _DetailRow(
+              'Tanggal',
+              CurrencyFormatter.formatDateLabel(tx.transactionDate),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  HapticFeedback.mediumImpact();
+                  Navigator.of(context).pop();
+                  onDelete();
+                },
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppTheme.expenseRed,
+                ),
+                label: const Text(
+                  'Hapus Transaksi',
+                  style: TextStyle(color: AppTheme.expenseRed),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: AppTheme.expenseRed),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _DetailRow extends StatelessWidget {
@@ -389,7 +494,8 @@ class _DetailRow extends StatelessWidget {
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+              style:
+                  const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
             ),
           ),
         ],
@@ -398,8 +504,9 @@ class _DetailRow extends StatelessWidget {
   }
 }
 
-class _TransactionTile extends StatelessWidget {
-  const _TransactionTile({
+class TransactionTile extends StatelessWidget {
+  const TransactionTile({
+    super.key,
     required this.tx,
     required this.finance,
     required this.onTap,

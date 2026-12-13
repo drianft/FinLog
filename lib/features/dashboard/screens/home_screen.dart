@@ -155,6 +155,12 @@ class HomeScreen extends ConsumerWidget {
                         onSearchChanged: (q) => ref
                             .read(transactionFilterProvider.notifier)
                             .setSearchQuery(q),
+                        onSelectDatePreset: (preset) => ref
+                            .read(transactionFilterProvider.notifier)
+                            .setDatePreset(preset),
+                        onSelectSpecificDate: (date) => ref
+                            .read(transactionFilterProvider.notifier)
+                            .setSpecificDate(date),
                         onToggleCategory: (catId) => ref
                             .read(transactionFilterProvider.notifier)
                             .toggleCategory(catId),

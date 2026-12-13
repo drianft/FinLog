@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:finlog/core/database/app_database.dart';
+import 'package:finlog/core/database/web_local_finance_repository.dart';
 import 'package:finlog/core/models/budget_settings.dart';
 import 'package:finlog/core/models/category.dart';
 import 'package:finlog/core/models/transaction_model.dart';
@@ -186,6 +188,50 @@ void main() {
       expect(rules.first.pattern, 'indomaret');
       expect(rules.first.categoryId, belanja.id);
       expect(rules.first.usageCount, 2);
+    });
+  });
+
+  group('WebLocalFinanceRepository', () {
+    test('seeds default data, updates balances, and persists across reloads',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = WebLocalFinanceRepository();
+
+      final wallets = await repo.getWallets();
+      expect(wallets.map((w) => w.name), containsAll(['Cash', 'BCA', 'GoPay']));
+
+      final cash = wallets.firstWhere((w) => w.name == 'Cash');
+      final jajan = (await repo.getCategories(type: CategoryType.expense))
+          .firstWhere((c) => c.name == 'Jajan');
+
+      final saved = await repo.insertTransaction(
+        TransactionModel(
+          type: TransactionType.expense,
+          amount: 15000,
+          categoryId: jajan.id,
+          walletId: cash.id!,
+          merchant: 'Indomaret',
+          note: 'Jajan 15 ribu',
+          transactionDate: DateTime(2026, 5, 10),
+          createdAt: DateTime(2026, 5, 10),
+        ),
+      );
+      expect(saved.id, isNotNull);
+
+      // Re-instantiate to verify persistence in SharedPreferences
+      final reloaded = WebLocalFinanceRepository();
+      final reloadedWallets = await reloaded.getWallets();
+      expect(
+        reloadedWallets.firstWhere((w) => w.name == 'Cash').balance,
+        -15000,
+      );
+      final txs = await reloaded.getTransactions();
+      expect(txs.length, 1);
+      expect(txs.first.merchant, 'Indomaret');
+
+      await reloaded.deleteTransaction(saved.id!);
+      final afterDelete = await reloaded.getWallets();
+      expect(afterDelete.firstWhere((w) => w.name == 'Cash').balance, 0);
     });
   });
 }

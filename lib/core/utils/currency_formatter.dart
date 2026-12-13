@@ -71,6 +71,36 @@ class CurrencyFormatter {
     'Desember',
   ];
 
+  static const List<String> _weekdayFullId = [
+    'Senin',
+    'Selasa',
+    'Rabu',
+    'Kamis',
+    'Jumat',
+    'Sabtu',
+    'Minggu',
+  ];
+
+  /// Ultra-compact label for tight spaces like calendar day cells, e.g. `15rb`, `1,5jt`.
+  static String formatCompactNoSymbol(int amount) {
+    final abs = amount.abs();
+    if (abs >= 1000000000) {
+      final val = (abs / 1000000000).toStringAsFixed(1).replaceAll('.', ',');
+      return '${_trimTrailingZero(val)}M';
+    }
+    if (abs >= 1000000) {
+      final val = (abs / 1000000).toStringAsFixed(1).replaceAll('.', ',');
+      return '${_trimTrailingZero(val)}jt';
+    }
+    if (abs >= 1000) {
+      final val = (abs / 1000)
+          .toStringAsFixed(abs >= 10000 || abs % 1000 == 0 ? 0 : 1)
+          .replaceAll('.', ',');
+      return '${_trimTrailingZero(val)}rb';
+    }
+    return '$abs';
+  }
+
   /// Formats a date relative to [referenceDate] (e.g., `Hari ini`, `Kemarin`, `13 Des 2026`).
   static String formatDateLabel(DateTime date, {DateTime? referenceDate}) {
     final now = referenceDate ?? DateTime.now();
@@ -82,6 +112,12 @@ class CurrencyFormatter {
     if (diff == 1) return 'Kemarin';
     if (diff == -1) return 'Besok';
     return '${date.day} ${_monthShortId[date.month - 1]} ${date.year}';
+  }
+
+  static String formatFullDateWithWeekday(DateTime date) {
+    final weekday = _weekdayFullId[date.weekday - 1];
+    final month = _monthFullId[date.month - 1];
+    return '$weekday, ${date.day} $month ${date.year}';
   }
 
   static String formatShortDate(DateTime date) {

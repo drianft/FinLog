@@ -386,15 +386,18 @@ class LocalRegexParser {
   }
 
   QueryTimeframe _extractTimeframe(String lower) {
-    if (RegExp(r'\b(hari\s*ini|today)\b').hasMatch(lower)) {
-      return QueryTimeframe.today;
-    }
-    if (RegExp(r'\b(minggu\s*ini|pekan\s*ini|7\s*hari)\b').hasMatch(lower)) {
-      return QueryTimeframe.thisWeek;
-    }
     if (RegExp(r'\b(bulan\s*lalu|bulan\s*kemarin|bulan\s*kemaren)\b')
         .hasMatch(lower)) {
       return QueryTimeframe.lastMonth;
+    }
+    if (RegExp(r'\b(hari\s*ini|today)\b').hasMatch(lower)) {
+      return QueryTimeframe.today;
+    }
+    if (RegExp(r'\b(kemarin|kemaren|yesterday)\b').hasMatch(lower)) {
+      return QueryTimeframe.yesterday;
+    }
+    if (RegExp(r'\b(minggu\s*ini|pekan\s*ini|7\s*hari)\b').hasMatch(lower)) {
+      return QueryTimeframe.thisWeek;
     }
     if (RegExp(r'\b(bulan\s*ini|sebulan)\b').hasMatch(lower)) {
       return QueryTimeframe.thisMonth;

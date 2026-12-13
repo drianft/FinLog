@@ -34,9 +34,16 @@ class AiParserService {
   bool get isRemoteConfigured => _apiBaseUrl.trim().isNotEmpty;
 
   String get _endpointUrl {
-    final base = _apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    var base = _apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     if (base.endsWith('/parse-finance')) {
       return base;
+    }
+    final subpathMatch = RegExp(
+      r'/(rest|auth|storage|realtime)/v1(?:/.*)?$',
+      caseSensitive: false,
+    ).firstMatch(base);
+    if (subpathMatch != null && subpathMatch.start > 0) {
+      base = base.substring(0, subpathMatch.start);
     }
     return '$base/functions/v1/parse-finance';
   }

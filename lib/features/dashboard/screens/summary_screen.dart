@@ -6,6 +6,7 @@ import 'package:finlog/core/utils/currency_formatter.dart';
 import 'package:finlog/features/dashboard/widgets/budget_evaluation_card.dart';
 import 'package:finlog/features/dashboard/widgets/safe_spend_card.dart';
 import 'package:finlog/features/transactions/providers/finance_providers.dart';
+import 'package:finlog/features/transfer_data/widgets/excel_transfer_sheet.dart';
 
 class SummaryScreen extends ConsumerWidget {
   const SummaryScreen({super.key});
@@ -17,6 +18,22 @@ class SummaryScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Ringkasan Bulanan'),
+        actions: [
+          if (financeAsync.value != null) ...[
+            IconButton(
+              tooltip: 'Impor Excel / CSV',
+              icon: const Icon(Icons.upload_file_rounded),
+              onPressed: () =>
+                  handleExcelImport(context, ref, financeAsync.value!),
+            ),
+            IconButton(
+              tooltip: 'Expor Excel (.xlsx)',
+              icon: const Icon(Icons.download_rounded),
+              onPressed: () =>
+                  handleExcelExport(context, financeAsync.value!),
+            ),
+          ],
+        ],
       ),
       body: financeAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -338,6 +355,8 @@ class SummaryScreen extends ConsumerWidget {
                     },
                   ),
                 ),
+              const SizedBox(height: 22),
+              ExcelTransferCard(finance: finance),
             ],
           );
         },

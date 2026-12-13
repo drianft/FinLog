@@ -169,5 +169,38 @@ void main() {
       );
       expect(parsed.transactions.first.categoryName, 'Belanja');
     });
+
+    test('answers yesterday spending query accurately', () async {
+      final wallets = await db.getWallets();
+      final cats = await db.getCategories();
+      final cash = wallets.firstWhere((w) => w.name == 'Cash');
+      final makan = cats.firstWhere((c) => c.name == 'Makan & Minum');
+      final yesterday = now.subtract(const Duration(days: 1));
+
+      await db.insertTransaction(
+        TransactionModel(
+          type: TransactionType.expense,
+          amount: 25000,
+          categoryId: makan.id,
+          walletId: cash.id!,
+          note: 'Bakso kemarin',
+          transactionDate: yesterday,
+          createdAt: yesterday,
+        ),
+      );
+
+      final parsed = parser.parse(
+        rawInput: 'kemarin habis berapa?',
+        wallets: wallets,
+        categories: cats,
+        referenceDate: now,
+      );
+      expect(parsed.isQuery, isTrue);
+      expect(parsed.query!.timeframe, QueryTimeframe.yesterday);
+
+      final answer = await qa.answer(parsed.query!, now: now);
+      expect(answer.headline, 'Total pengeluaran kemarin');
+      expect(answer.highlightValue, 'Rp25.000');
+    });
   });
 }

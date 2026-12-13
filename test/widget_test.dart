@@ -153,4 +153,81 @@ void main() {
     expect(find.byKey(const Key('finlog_splash_screen')), findsNothing);
     expect(find.text('Cash'), findsOneWidget);
   });
+
+  testWidgets('Kalender tab & Kemarin filter display yesterday transactions',
+      (WidgetTester tester) async {
+    final db = AppDatabase(
+      databaseFactoryOverride: databaseFactoryFfi,
+      customPath: inMemoryDatabasePath,
+    );
+    addTearDown(() async {
+      await tester.runAsync(db.close);
+    });
+
+    await tester.runAsync(() => db.database);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+        ],
+        child: const FinLogApp(showSplash: false),
+      ),
+    );
+    await _pumpUntil(tester, () => find.text('Cash').evaluate().isNotEmpty);
+
+    // Record a transaction dated yesterday via chat
+    await tester.enterText(
+      find.byKey(const Key('chat_input_field')),
+      'Kemarin makan bakso 25rb',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chat_send_button')));
+    await _pumpUntil(
+      tester,
+      () => find.text('Konfirmasi 1-Tap').evaluate().isNotEmpty,
+    );
+    await tester.tap(find.text('Simpan'));
+    await _pumpUntil(
+      tester,
+      () => find.text('Konfirmasi 1-Tap').evaluate().isEmpty,
+    );
+
+    // Filter Home history by "Kemarin" chip
+    await tester.scrollUntilVisible(
+      find.widgetWithText(ChoiceChip, 'Kemarin'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Kemarin'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kemarin makan bakso 25rb'), findsWidgets);
+
+    // Switch to Kalender tab
+    await tester.tap(find.text('Kalender'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kalender Keuangan'), findsOneWidget);
+
+    // Tap yesterday's day cell if in the same month, otherwise navigate prev month
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final today = DateTime.now();
+    if (yesterday.month != today.month) {
+      await tester.tap(find.byTooltip('Bulan sebelumnya'));
+      await tester.pumpAndSettle();
+    }
+
+    final dayKey = Key(
+      'cal_day_${yesterday.year}_${yesterday.month}_${yesterday.day}',
+    );
+    await tester.tap(find.byKey(dayKey));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Kemarin makan bakso 25rb'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Kemarin makan bakso 25rb'), findsWidgets);
+    expect(find.text('Rp25.000'), findsWidgets);
+  });
 }

@@ -154,6 +154,7 @@ enum FinanceQueryType {
 
 enum QueryTimeframe {
   today('today', 'hari ini'),
+  yesterday('yesterday', 'kemarin'),
   thisWeek('this_week', 'minggu ini'),
   thisMonth('this_month', 'bulan ini'),
   lastMonth('last_month', 'bulan lalu'),

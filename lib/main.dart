@@ -4,16 +4,19 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:finlog/core/database/database_initializer.dart';
 import 'package:finlog/core/theme/app_theme.dart';
 import 'package:finlog/features/auth/providers/auth_providers.dart';
 import 'package:finlog/features/auth/screens/auth_screen.dart';
 import 'package:finlog/features/dashboard/screens/app_shell.dart';
+import 'package:finlog/features/dashboard/screens/calendar_screen.dart';
 import 'package:finlog/features/dashboard/screens/home_screen.dart';
 import 'package:finlog/features/dashboard/screens/splash_screen.dart';
 import 'package:finlog/features/dashboard/screens/summary_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  initializeLocalDatabaseFactory();
   await initializeDateFormatting('id_ID');
 
   var supabaseInitialized = false;
@@ -53,6 +56,14 @@ GoRouter createAppRouter() {
               GoRoute(
                 path: '/',
                 builder: (context, state) => const HomeScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/calendar',
+                builder: (context, state) => const CalendarScreen(),
               ),
             ],
           ),

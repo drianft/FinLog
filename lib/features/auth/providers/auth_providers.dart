@@ -8,13 +8,16 @@ class SupabaseConfig {
   static const String anonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
   /// Extracts `https://<ref>.supabase.co` even if `API_BASE_URL` contains
-  /// `/functions/v1/parse-finance`.
+  /// `/rest/v1`, `/auth/v1`, `/storage/v1`, or `/functions/v1/parse-finance`.
   static String get projectUrl {
     final trimmed = rawApiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     if (trimmed.isEmpty) return '';
-    final fnIdx = trimmed.indexOf('/functions/v1');
-    if (fnIdx > 0) {
-      return trimmed.substring(0, fnIdx);
+    final subpathMatch = RegExp(
+      r'/(rest|auth|storage|functions|realtime)/v1(?:/.*)?$',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (subpathMatch != null && subpathMatch.start > 0) {
+      return trimmed.substring(0, subpathMatch.start);
     }
     return trimmed;
   }

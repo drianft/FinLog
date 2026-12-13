@@ -60,6 +60,19 @@ class FinanceQaService {
     switch (timeframe) {
       case QueryTimeframe.today:
         return (DateTime(now.year, now.month, now.day), endOfToday);
+      case QueryTimeframe.yesterday:
+        final yesterday =
+            DateTime(now.year, now.month, now.day).subtract(const Duration(days: 1));
+        final endOfYesterday = DateTime(
+          yesterday.year,
+          yesterday.month,
+          yesterday.day,
+          23,
+          59,
+          59,
+          999,
+        );
+        return (yesterday, endOfYesterday);
       case QueryTimeframe.thisWeek:
         final startOfWeek =
             DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));

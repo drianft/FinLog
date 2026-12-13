@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:finlog/core/widgets/finlog_logo.dart';
+import 'package:finlog/features/auth/providers/auth_providers.dart';
 import 'package:finlog/features/transactions/providers/finance_providers.dart';
 
 /// Animated startup loading screen that seamlessly continues from the native
@@ -111,12 +112,25 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
-    final financeState = ref.watch(financeControllerProvider);
-    if (!financeState.isLoading && !_dataReady) {
-      _dataReady = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _tryFinish();
-      });
+    final isCloud = ref.watch(supabaseInitializedProvider);
+    final user = ref.watch(currentUserProvider);
+    final awaitingAuth = isCloud && user == null;
+
+    if (awaitingAuth) {
+      if (!_dataReady) {
+        _dataReady = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _tryFinish();
+        });
+      }
+    } else {
+      final financeState = ref.watch(financeControllerProvider);
+      if (!financeState.isLoading && !_dataReady) {
+        _dataReady = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _tryFinish();
+        });
+      }
     }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(

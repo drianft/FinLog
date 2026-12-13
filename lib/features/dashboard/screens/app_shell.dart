@@ -26,6 +26,11 @@ class AppShell extends StatelessWidget {
             label: 'Beranda',
           ),
           NavigationDestination(
+            icon: Icon(Icons.calendar_month_outlined),
+            selectedIcon: Icon(Icons.calendar_month_rounded),
+            label: 'Kalender',
+          ),
+          NavigationDestination(
             icon: Icon(Icons.pie_chart_outline_rounded),
             selectedIcon: Icon(Icons.pie_chart_rounded),
             label: 'Ringkasan',

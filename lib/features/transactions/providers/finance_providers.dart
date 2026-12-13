@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:finlog/core/database/app_database.dart';
 import 'package:finlog/core/database/finance_repository.dart';
 import 'package:finlog/core/database/supabase_finance_repository.dart';
+import 'package:finlog/core/database/web_local_finance_repository.dart';
 import 'package:finlog/core/models/budget_settings.dart';
 import 'package:finlog/core/models/category.dart';
 import 'package:finlog/core/models/merchant_rule.dart';
@@ -15,11 +17,13 @@ import 'package:finlog/features/auth/providers/auth_providers.dart';
 import 'package:finlog/features/insights/finance_qa_service.dart';
 import 'package:finlog/features/parser/ai_parser_service.dart';
 import 'package:finlog/features/parser/models/parse_models.dart';
+import 'package:finlog/features/transfer_data/excel_finance_service.dart';
 
-final localDatabaseProvider = Provider<AppDatabase>((ref) {
-  final db = AppDatabase();
-  ref.onDispose(db.close);
-  return db;
+final localDatabaseProvider = Provider<FinanceRepository>((ref) {
+  final FinanceRepository repo =
+      kIsWeb ? WebLocalFinanceRepository() : AppDatabase();
+  ref.onDispose(repo.close);
+  return repo;
 });
 
 final appDatabaseProvider = Provider<FinanceRepository>((ref) {
@@ -39,24 +43,42 @@ final financeQaServiceProvider = Provider<FinanceQaService>((ref) {
   return FinanceQaService(ref.watch(appDatabaseProvider));
 });
 
+enum HistoryDatePreset {
+  all('Semua'),
+  today('Hari ini'),
+  yesterday('Kemarin'),
+  last7Days('7 Hari'),
+  thisMonth('Bulan ini'),
+  specificDate('Pilih Tanggal');
+
+  const HistoryDatePreset(this.label);
+
+  final String label;
+}
+
 class TransactionFilter {
   const TransactionFilter({
     this.searchQuery = '',
     this.walletId,
     this.categoryId,
     this.type,
+    this.datePreset = HistoryDatePreset.all,
+    this.selectedDate,
   });
 
   final String searchQuery;
   final int? walletId;
   final int? categoryId;
   final TransactionType? type;
+  final HistoryDatePreset datePreset;
+  final DateTime? selectedDate;
 
   bool get hasActiveFilters =>
       searchQuery.trim().isNotEmpty ||
       walletId != null ||
       categoryId != null ||
-      type != null;
+      type != null ||
+      datePreset != HistoryDatePreset.all;
 
   TransactionFilter copyWith({
     String? searchQuery,
@@ -66,12 +88,18 @@ class TransactionFilter {
     bool clearCategoryId = false,
     TransactionType? type,
     bool clearType = false,
+    HistoryDatePreset? datePreset,
+    DateTime? selectedDate,
+    bool clearSelectedDate = false,
   }) {
     return TransactionFilter(
       searchQuery: searchQuery ?? this.searchQuery,
       walletId: clearWalletId ? null : (walletId ?? this.walletId),
       categoryId: clearCategoryId ? null : (categoryId ?? this.categoryId),
       type: clearType ? null : (type ?? this.type),
+      datePreset: datePreset ?? this.datePreset,
+      selectedDate:
+          clearSelectedDate ? null : (selectedDate ?? this.selectedDate),
     );
   }
 }
@@ -106,6 +134,28 @@ class FilterController extends Notifier<TransactionFilter> {
     } else {
       state = state.copyWith(type: type);
     }
+  }
+
+  void setDatePreset(HistoryDatePreset preset) {
+    if (preset == HistoryDatePreset.all || state.datePreset == preset) {
+      state = state.copyWith(
+        datePreset: HistoryDatePreset.all,
+        clearSelectedDate: true,
+      );
+    } else {
+      state = state.copyWith(
+        datePreset: preset,
+        clearSelectedDate: preset != HistoryDatePreset.specificDate,
+      );
+    }
+  }
+
+  void setSpecificDate(DateTime date) {
+    final normalized = DateTime(date.year, date.month, date.day);
+    state = state.copyWith(
+      datePreset: HistoryDatePreset.specificDate,
+      selectedDate: normalized,
+    );
   }
 
   void clearAll() {
@@ -185,6 +235,18 @@ class SaveDraftsResult {
 
   final List<int> savedIds;
   final List<String> learnedRules;
+}
+
+class ImportExecutionResult {
+  const ImportExecutionResult({
+    required this.importedIds,
+    required this.createdCategoriesCount,
+  });
+
+  final List<int> importedIds;
+  final int createdCategoriesCount;
+
+  int get importedCount => importedIds.length;
 }
 
 class FinanceController extends AsyncNotifier<FinanceState> {
@@ -564,6 +626,168 @@ class FinanceController extends AsyncNotifier<FinanceState> {
     await db.deleteMerchantRule(ruleId);
     await refresh();
   }
+
+  /// Bulk-imports parsed Excel/CSV rows into the active repository (Supabase Cloud
+  /// or local DB), optionally auto-creating missing Excel categories.
+  Future<ImportExecutionResult> importExcelRows({
+    required List<ImportedTransactionRow> rows,
+    required int defaultWalletId,
+    required ImportCategoryMode categoryMode,
+  }) async {
+    if (rows.isEmpty) {
+      return const ImportExecutionResult(
+        importedIds: [],
+        createdCategoriesCount: 0,
+      );
+    }
+
+    final current = state.value ?? await _loadState();
+    final db = ref.read(appDatabaseProvider);
+    final now = DateTime.now();
+
+    final wallets = [...current.wallets];
+    final categories = [...current.categories];
+    var createdCategoriesCount = 0;
+
+    final toInsert = <TransactionModel>[];
+
+    for (final row in rows) {
+      if (row.amount <= 0) continue;
+
+      final wallet = row.walletName != null
+          ? wallets
+                  .where(
+                    (w) =>
+                        w.name.toLowerCase() == row.walletName!.toLowerCase(),
+                  )
+                  .firstOrNull ??
+              wallets.firstWhere(
+                (w) => w.id == defaultWalletId,
+                orElse: () => wallets.first,
+              )
+          : wallets.firstWhere(
+              (w) => w.id == defaultWalletId,
+              orElse: () => wallets.first,
+            );
+
+      final resolvedCatName = ExcelFinanceService.resolveCategoryName(
+        rawCategory: row.rawCategory,
+        type: row.type,
+        mode: categoryMode,
+      );
+
+      final targetCatType = row.type == TransactionType.income
+          ? CategoryType.income
+          : CategoryType.expense;
+
+      var category = categories
+          .where(
+            (c) =>
+                c.type == targetCatType &&
+                c.name.toLowerCase() == resolvedCatName.toLowerCase(),
+          )
+          .firstOrNull;
+
+      if (category == null && categoryMode == ImportCategoryMode.preserveExcel) {
+        category = await db.insertCategory(
+          Category(
+            name: resolvedCatName,
+            type: targetCatType,
+            iconName: _iconForImportedCategory(resolvedCatName, targetCatType),
+            colorHex: _colorForImportedCategory(resolvedCatName, targetCatType),
+            isSystem: false,
+          ),
+        );
+        categories.add(category);
+        createdCategoriesCount++;
+      }
+
+      category ??= _resolveCategory(resolvedCatName, row.type, categories);
+
+      toInsert.add(
+        TransactionModel(
+          type: row.type,
+          amount: row.amount,
+          categoryId: category?.id,
+          walletId: wallet.id!,
+          note: row.combinedNote,
+          transactionDate: row.date,
+          createdAt: now,
+          rawInput: 'Import Excel (${row.sourceSheet})',
+        ),
+      );
+    }
+
+    // Insert in chunks of 100 for reliable batching on Supabase & SQLite
+    final savedIds = <int>[];
+    const chunkSize = 100;
+    for (var i = 0; i < toInsert.length; i += chunkSize) {
+      final end =
+          (i + chunkSize < toInsert.length) ? i + chunkSize : toInsert.length;
+      final inserted = await db.insertTransactions(toInsert.sublist(i, end));
+      for (final tx in inserted) {
+        if (tx.id != null) savedIds.add(tx.id!);
+      }
+    }
+
+    await refresh();
+    return ImportExecutionResult(
+      importedIds: savedIds,
+      createdCategoriesCount: createdCategoriesCount,
+    );
+  }
+
+  String _iconForImportedCategory(String name, CategoryType type) {
+    final lower = name.toLowerCase();
+    if (type == CategoryType.income) {
+      if (lower.contains('gaji') || lower.contains('bulanan') || lower.contains('rutin')) {
+        return 'work';
+      }
+      if (lower.contains('bonus') || lower.contains('thr')) {
+        return 'card_giftcard';
+      }
+      return 'add_circle';
+    }
+    if (lower.contains('makan') || lower.contains('minum')) return 'restaurant';
+    if (lower.contains('jajan') || lower.contains('hiburan') || lower.contains('game')) {
+      return 'local_cafe';
+    }
+    if (lower.contains('transport') || lower.contains('bensin')) {
+      return 'directions_car';
+    }
+    if (lower.contains('tagihan') ||
+        lower.contains('utilitas') ||
+        lower.contains('internet') ||
+        lower.contains('utang')) {
+      return 'receipt_long';
+    }
+    if (lower.contains('keluarga')) return 'family_restroom';
+    if (lower.contains('transfer') || lower.contains('top-up') || lower.contains('tarik')) {
+      return 'account_balance_wallet';
+    }
+    if (lower.contains('rumah') || lower.contains('belanja') || lower.contains('perawatan')) {
+      return 'shopping_bag';
+    }
+    return 'more_horiz';
+  }
+
+  int _colorForImportedCategory(String name, CategoryType type) {
+    if (type == CategoryType.income) return 0xFF059669;
+    const palette = [
+      0xFF0F766E,
+      0xFF2563EB,
+      0xFF9333EA,
+      0xFFEA580C,
+      0xFFD97706,
+      0xFFDB2777,
+      0xFF0284C7,
+      0xFFDC2626,
+      0xFF4F46E5,
+      0xFF0D9488,
+    ];
+    final hash = name.toLowerCase().codeUnits.fold<int>(0, (s, c) => s + c);
+    return palette[hash % palette.length];
+  }
 }
 
 final financeControllerProvider =
@@ -580,7 +804,37 @@ final filteredTransactionsProvider = Provider<List<TransactionModel>>((ref) {
   final filter = ref.watch(transactionFilterProvider);
   if (finance == null) return const [];
 
+  final now = DateTime.now();
+  final todayStart = DateTime(now.year, now.month, now.day);
+  final todayEnd = DateTime(now.year, now.month, now.day, 23, 59, 59, 999);
+
+  bool matchesDate(DateTime dt) {
+    final day = DateTime(dt.year, dt.month, dt.day);
+    switch (filter.datePreset) {
+      case HistoryDatePreset.all:
+        return true;
+      case HistoryDatePreset.today:
+        return day == todayStart;
+      case HistoryDatePreset.yesterday:
+        return day == todayStart.subtract(const Duration(days: 1));
+      case HistoryDatePreset.last7Days:
+        final start = todayStart.subtract(const Duration(days: 6));
+        return !day.isBefore(start) && !dt.isAfter(todayEnd);
+      case HistoryDatePreset.thisMonth:
+        return dt.year == now.year && dt.month == now.month;
+      case HistoryDatePreset.specificDate:
+        final picked = filter.selectedDate;
+        if (picked == null) return true;
+        return dt.year == picked.year &&
+            dt.month == picked.month &&
+            dt.day == picked.day;
+    }
+  }
+
   return finance.transactions.where((tx) {
+    if (!matchesDate(tx.transactionDate)) {
+      return false;
+    }
     if (filter.walletId != null &&
         tx.walletId != filter.walletId &&
         tx.destinationWalletId != filter.walletId) {

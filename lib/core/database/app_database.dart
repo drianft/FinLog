@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'package:finlog/core/constants/seed_data.dart';
+import 'package:finlog/core/database/database_initializer.dart';
 import 'package:finlog/core/database/finance_repository.dart';
 import 'package:finlog/core/models/budget_settings.dart';
 import 'package:finlog/core/models/category.dart';
@@ -34,6 +35,9 @@ class AppDatabase implements FinanceRepository {
   }
 
   Future<Database> _open() async {
+    if (databaseFactoryOverride == null) {
+      initializeLocalDatabaseFactory();
+    }
     final factory = databaseFactoryOverride ?? databaseFactory;
     final path = customPath ?? p.join(await factory.getDatabasesPath(), _dbName);
 
