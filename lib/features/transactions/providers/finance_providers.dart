@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:finlog/core/database/app_database.dart';
+import 'package:finlog/core/database/finance_repository.dart';
+import 'package:finlog/core/database/supabase_finance_repository.dart';
 import 'package:finlog/core/models/budget_settings.dart';
 import 'package:finlog/core/models/category.dart';
 import 'package:finlog/core/models/merchant_rule.dart';
@@ -8,14 +11,24 @@ import 'package:finlog/core/models/transaction_model.dart';
 import 'package:finlog/core/models/wallet.dart';
 import 'package:finlog/core/utils/budget_evaluator.dart';
 import 'package:finlog/core/utils/safe_spend_calculator.dart';
+import 'package:finlog/features/auth/providers/auth_providers.dart';
 import 'package:finlog/features/insights/finance_qa_service.dart';
 import 'package:finlog/features/parser/ai_parser_service.dart';
 import 'package:finlog/features/parser/models/parse_models.dart';
 
-final appDatabaseProvider = Provider<AppDatabase>((ref) {
+final localDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();
   ref.onDispose(db.close);
   return db;
+});
+
+final appDatabaseProvider = Provider<FinanceRepository>((ref) {
+  final isCloud = ref.watch(supabaseInitializedProvider);
+  final user = ref.watch(currentUserProvider);
+  if (isCloud && user != null) {
+    return SupabaseFinanceRepository(Supabase.instance.client);
+  }
+  return ref.watch(localDatabaseProvider);
 });
 
 final aiParserServiceProvider = Provider<AiParserService>((ref) {
@@ -179,6 +192,7 @@ class FinanceController extends AsyncNotifier<FinanceState> {
 
   @override
   Future<FinanceState> build() async {
+    ref.watch(appDatabaseProvider);
     return _loadState();
   }
 
@@ -478,7 +492,20 @@ class FinanceController extends AsyncNotifier<FinanceState> {
 
   Future<void> restoreTransaction(TransactionModel tx) async {
     final db = ref.read(appDatabaseProvider);
-    await db.insertTransaction(tx.copyWith(id: null));
+    await db.insertTransaction(
+      TransactionModel(
+        type: tx.type,
+        amount: tx.amount,
+        categoryId: tx.categoryId,
+        walletId: tx.walletId,
+        destinationWalletId: tx.destinationWalletId,
+        merchant: tx.merchant,
+        note: tx.note,
+        transactionDate: tx.transactionDate,
+        createdAt: tx.createdAt,
+        rawInput: tx.rawInput,
+      ),
+    );
     await refresh();
   }
 

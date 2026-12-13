@@ -46,13 +46,14 @@ class MerchantRule {
 
   factory MerchantRule.fromMap(Map<String, Object?> map) {
     return MerchantRule(
-      id: map['id'] as int?,
+      id: (map['id'] as num?)?.toInt(),
       pattern: map['pattern'] as String? ?? '',
       categoryId: (map['category_id'] as num?)?.toInt() ?? 1,
-      walletId: map['wallet_id'] as int?,
+      walletId: (map['wallet_id'] as num?)?.toInt(),
       usageCount: (map['usage_count'] as num?)?.toInt() ?? 1,
-      updatedAt: DateTime.tryParse(map['updated_at'] as String? ?? '') ??
-          DateTime.now(),
+      updatedAt:
+          DateTime.tryParse(map['updated_at'] as String? ?? '')?.toLocal() ??
+              DateTime.now(),
     );
   }
 }

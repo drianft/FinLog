@@ -6,6 +6,7 @@ import 'package:finlog/core/models/transaction_model.dart';
 import 'package:finlog/core/models/wallet.dart';
 import 'package:finlog/core/theme/app_theme.dart';
 import 'package:finlog/core/widgets/finlog_logo.dart';
+import 'package:finlog/features/auth/providers/auth_providers.dart';
 import 'package:finlog/features/dashboard/widgets/safe_spend_card.dart';
 import 'package:finlog/features/insights/widgets/qa_bubble_card.dart';
 import 'package:finlog/features/parser/models/parse_models.dart';
@@ -24,6 +25,18 @@ class HomeScreen extends ConsumerWidget {
     final filter = ref.watch(transactionFilterProvider);
     final filteredTxs = ref.watch(filteredTransactionsProvider);
     final chat = ref.watch(chatControllerProvider);
+    final isCloud = ref.watch(supabaseInitializedProvider);
+    final currentUser = ref.watch(currentUserProvider);
+    final isAiConfigured = ref.watch(aiParserServiceProvider).isRemoteConfigured;
+
+    final statusIcon = isCloud && currentUser != null
+        ? Icons.cloud_done_rounded
+        : (isAiConfigured
+            ? Icons.auto_awesome_rounded
+            : Icons.offline_bolt_rounded);
+    final statusLabel = isCloud && currentUser != null
+        ? (isAiConfigured ? 'Cloud AI' : 'Cloud')
+        : (isAiConfigured ? 'Hybrid AI' : 'Offline Ready');
 
     return Scaffold(
       appBar: AppBar(
@@ -53,19 +66,15 @@ class HomeScreen extends ConsumerWidget {
         ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: EdgeInsets.only(right: currentUser != null ? 4 : 12),
             child: Chip(
               avatar: Icon(
-                ref.watch(aiParserServiceProvider).isRemoteConfigured
-                    ? Icons.auto_awesome_rounded
-                    : Icons.offline_bolt_rounded,
+                statusIcon,
                 size: 15,
                 color: AppTheme.primarySeed,
               ),
               label: Text(
-                ref.watch(aiParserServiceProvider).isRemoteConfigured
-                    ? 'Hybrid AI'
-                    : 'Offline Ready',
+                statusLabel,
                 style: const TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
@@ -76,6 +85,16 @@ class HomeScreen extends ConsumerWidget {
               visualDensity: VisualDensity.compact,
             ),
           ),
+          if (currentUser != null)
+            IconButton(
+              tooltip: 'Akun',
+              icon: const Icon(Icons.account_circle_outlined),
+              onPressed: () => _openAccountSheet(
+                context,
+                ref,
+                email: currentUser.email ?? 'Akun FinLog',
+              ),
+            ),
         ],
       ),
       body: financeAsync.when(
@@ -375,5 +394,84 @@ class HomeScreen extends ConsumerWidget {
           ),
         ),
       );
+  }
+
+  Future<void> _openAccountSheet(
+    BuildContext context,
+    WidgetRef ref, {
+    required String email,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Akun Cloud Supabase',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.cloud_done_rounded,
+                      color: AppTheme.primarySeed,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        email,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    Navigator.of(sheetContext).pop();
+                    ref.read(chatControllerProvider.notifier).clearDrafts();
+                    ref.read(transactionFilterProvider.notifier).clearAll();
+                    await ref.read(authControllerProvider).signOut();
+                  },
+                  icon: const Icon(
+                    Icons.logout_rounded,
+                    color: AppTheme.expenseRed,
+                  ),
+                  label: const Text(
+                    'Keluar Akun',
+                    style: TextStyle(color: AppTheme.expenseRed),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppTheme.expenseRed),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

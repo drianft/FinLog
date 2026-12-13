@@ -62,13 +62,17 @@ class Category {
   }
 
   factory Category.fromMap(Map<String, Object?> map) {
+    final rawSystem = map['is_system'];
+    final isSystem = rawSystem is bool
+        ? rawSystem
+        : ((rawSystem as num?)?.toInt() ?? 1) == 1;
     return Category(
-      id: map['id'] as int?,
+      id: (map['id'] as num?)?.toInt(),
       name: map['name'] as String,
       type: CategoryType.fromValue(map['type'] as String? ?? 'expense'),
       iconName: map['icon_name'] as String? ?? 'category',
       colorHex: (map['color_hex'] as num?)?.toInt() ?? 0xFF64748B,
-      isSystem: (map['is_system'] as int? ?? 1) == 1,
+      isSystem: isSystem,
     );
   }
 }

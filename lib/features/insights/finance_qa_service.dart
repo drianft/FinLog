@@ -1,4 +1,4 @@
-import 'package:finlog/core/database/app_database.dart';
+import 'package:finlog/core/database/finance_repository.dart';
 import 'package:finlog/core/models/category.dart';
 import 'package:finlog/core/models/transaction_model.dart';
 import 'package:finlog/core/utils/budget_evaluator.dart';
@@ -27,7 +27,7 @@ class QaAnswer {
 class FinanceQaService {
   const FinanceQaService(this._db);
 
-  final AppDatabase _db;
+  final FinanceRepository _db;
 
   Future<QaAnswer> answer(FinanceQuery query, {DateTime? now}) async {
     final current = now ?? DateTime.now();

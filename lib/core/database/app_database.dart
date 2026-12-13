@@ -2,25 +2,17 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'package:finlog/core/constants/seed_data.dart';
+import 'package:finlog/core/database/finance_repository.dart';
 import 'package:finlog/core/models/budget_settings.dart';
 import 'package:finlog/core/models/category.dart';
 import 'package:finlog/core/models/merchant_rule.dart';
 import 'package:finlog/core/models/transaction_model.dart';
 import 'package:finlog/core/models/wallet.dart';
 
-class CategoryBreakdown {
-  const CategoryBreakdown({
-    required this.category,
-    required this.totalAmount,
-    required this.transactionCount,
-  });
+export 'package:finlog/core/database/finance_repository.dart'
+    show CategoryBreakdown;
 
-  final Category category;
-  final int totalAmount;
-  final int transactionCount;
-}
-
-class AppDatabase {
+class AppDatabase implements FinanceRepository {
   AppDatabase({
     this.databaseFactoryOverride,
     this.customPath,
@@ -154,6 +146,7 @@ class AppDatabase {
     await batch.commit(noResult: true);
   }
 
+  @override
   Future<void> close() async {
     if (_db != null && _db!.isOpen) {
       await _db!.close();
@@ -165,6 +158,7 @@ class AppDatabase {
   // Wallets
   // ---------------------------------------------------------------------------
 
+  @override
   Future<List<Wallet>> getWallets() async {
     final db = await database;
     final rows = await db.query(
@@ -174,12 +168,14 @@ class AppDatabase {
     return rows.map(Wallet.fromMap).toList();
   }
 
+  @override
   Future<Wallet> insertWallet(Wallet wallet) async {
     final db = await database;
     final id = await db.insert('wallets', wallet.toMap());
     return wallet.copyWith(id: id);
   }
 
+  @override
   Future<void> updateWallet(Wallet wallet) async {
     final db = await database;
     await db.update(
@@ -190,6 +186,7 @@ class AppDatabase {
     );
   }
 
+  @override
   Future<void> deleteWallet(int walletId) async {
     final db = await database;
     await db.delete(
@@ -203,6 +200,7 @@ class AppDatabase {
   // Categories
   // ---------------------------------------------------------------------------
 
+  @override
   Future<List<Category>> getCategories({CategoryType? type}) async {
     final db = await database;
     final rows = await db.query(
@@ -214,6 +212,7 @@ class AppDatabase {
     return rows.map(Category.fromMap).toList();
   }
 
+  @override
   Future<Category> insertCategory(Category category) async {
     final db = await database;
     final id = await db.insert('categories', category.toMap());
@@ -224,6 +223,7 @@ class AppDatabase {
   // Transactions (atomic wallet balance updates)
   // ---------------------------------------------------------------------------
 
+  @override
   Future<List<TransactionModel>> getTransactions({
     DateTime? startDate,
     DateTime? endDate,
@@ -276,6 +276,7 @@ class AppDatabase {
   }
 
   /// Inserts a transaction and atomically updates affected wallet balance(s).
+  @override
   Future<TransactionModel> insertTransaction(TransactionModel tx) async {
     final db = await database;
     return db.transaction((txn) async {
@@ -286,6 +287,7 @@ class AppDatabase {
   }
 
   /// Inserts multiple transactions in one atomic SQLite transaction.
+  @override
   Future<List<TransactionModel>> insertTransactions(
     List<TransactionModel> items,
   ) async {
@@ -302,6 +304,7 @@ class AppDatabase {
   }
 
   /// Updates an existing transaction and reconciles old vs new wallet balance deltas.
+  @override
   Future<void> updateTransaction(TransactionModel updated) async {
     final db = await database;
     await db.transaction((txn) async {
@@ -326,6 +329,7 @@ class AppDatabase {
   }
 
   /// Deletes a transaction by [id] and atomically reverts its balance effect.
+  @override
   Future<TransactionModel?> deleteTransaction(int id) async {
     final db = await database;
     return db.transaction((txn) async {
@@ -345,6 +349,7 @@ class AppDatabase {
   }
 
   /// Deletes multiple transactions (used by Undo snackbar) atomically.
+  @override
   Future<void> deleteTransactions(List<int> ids) async {
     if (ids.isEmpty) return;
     final db = await database;
@@ -399,6 +404,7 @@ class AppDatabase {
   // Merchant Rules (Auto-learn)
   // ---------------------------------------------------------------------------
 
+  @override
   Future<List<MerchantRule>> getMerchantRules() async {
     final db = await database;
     final rows = await db.query(
@@ -408,6 +414,7 @@ class AppDatabase {
     return rows.map(MerchantRule.fromMap).toList();
   }
 
+  @override
   Future<void> upsertMerchantRule({
     required String pattern,
     required int categoryId,
@@ -449,6 +456,7 @@ class AppDatabase {
     }
   }
 
+  @override
   Future<void> deleteMerchantRule(int id) async {
     final db = await database;
     await db.delete('merchant_rules', where: 'id = ?', whereArgs: [id]);
@@ -458,6 +466,7 @@ class AppDatabase {
   // Budget Settings
   // ---------------------------------------------------------------------------
 
+  @override
   Future<BudgetSettings> getBudgetSettings() async {
     final db = await database;
     final rows = await db.query('budget_settings', where: 'id = 1', limit: 1);
@@ -469,6 +478,7 @@ class AppDatabase {
     return BudgetSettings.fromMap(rows.first);
   }
 
+  @override
   Future<void> saveBudgetSettings(BudgetSettings settings) async {
     final db = await database;
     await db.insert(
@@ -482,6 +492,7 @@ class AppDatabase {
   // Analytics & Q&A Aggregations
   // ---------------------------------------------------------------------------
 
+  @override
   Future<int> sumTransactions({
     required TransactionType type,
     DateTime? startDate,
@@ -517,6 +528,7 @@ class AppDatabase {
     return (rows.first['total'] as num?)?.toInt() ?? 0;
   }
 
+  @override
   Future<int> countTransactions({
     required TransactionType type,
     DateTime? startDate,
@@ -547,6 +559,7 @@ class AppDatabase {
     return (rows.first['cnt'] as num?)?.toInt() ?? 0;
   }
 
+  @override
   Future<List<CategoryBreakdown>> getExpenseBreakdown({
     required DateTime startDate,
     required DateTime endDate,

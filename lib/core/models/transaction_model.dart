@@ -94,19 +94,21 @@ class TransactionModel {
 
   factory TransactionModel.fromMap(Map<String, Object?> map) {
     return TransactionModel(
-      id: map['id'] as int?,
+      id: (map['id'] as num?)?.toInt(),
       type: TransactionType.fromValue(map['type'] as String? ?? 'expense'),
       amount: (map['amount'] as num?)?.toInt() ?? 0,
-      categoryId: map['category_id'] as int?,
+      categoryId: (map['category_id'] as num?)?.toInt(),
       walletId: (map['wallet_id'] as num?)?.toInt() ?? 1,
-      destinationWalletId: map['destination_wallet_id'] as int?,
+      destinationWalletId: (map['destination_wallet_id'] as num?)?.toInt(),
       merchant: map['merchant'] as String?,
       note: map['note'] as String? ?? '',
       transactionDate:
-          DateTime.tryParse(map['transaction_date'] as String? ?? '') ??
+          DateTime.tryParse(map['transaction_date'] as String? ?? '')
+                  ?.toLocal() ??
               DateTime.now(),
-      createdAt: DateTime.tryParse(map['created_at'] as String? ?? '') ??
-          DateTime.now(),
+      createdAt:
+          DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ??
+              DateTime.now(),
       rawInput: map['raw_input'] as String?,
     );
   }

@@ -73,16 +73,21 @@ class Wallet {
   }
 
   factory Wallet.fromMap(Map<String, Object?> map) {
+    final rawDefault = map['is_default'];
+    final isDefault = rawDefault is bool
+        ? rawDefault
+        : ((rawDefault as num?)?.toInt() ?? 0) == 1;
     return Wallet(
-      id: map['id'] as int?,
+      id: (map['id'] as num?)?.toInt(),
       name: map['name'] as String,
       type: WalletType.fromValue(map['type'] as String? ?? 'cash'),
       balance: (map['balance'] as num?)?.toInt() ?? 0,
       iconName: map['icon_name'] as String? ?? 'wallet',
       colorHex: (map['color_hex'] as num?)?.toInt() ?? 0xFF0F766E,
-      isDefault: (map['is_default'] as int? ?? 0) == 1,
-      createdAt: DateTime.tryParse(map['created_at'] as String? ?? '') ??
-          DateTime.now(),
+      isDefault: isDefault,
+      createdAt:
+          DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ??
+              DateTime.now(),
     );
   }
 }
