@@ -283,6 +283,21 @@ class WebLocalFinanceRepository implements FinanceRepository {
   }
 
   @override
+  Future<void> updateTransactions(List<TransactionModel> items) async {
+    if (items.isEmpty) return;
+    await _ensureLoaded();
+    for (final updated in items) {
+      final idx = _transactions.indexWhere((t) => t.id == updated.id);
+      if (idx < 0) continue;
+      final existing = _transactions[idx];
+      _applyBalanceDelta(existing, reverse: true);
+      _transactions[idx] = updated;
+      _applyBalanceDelta(updated, reverse: false);
+    }
+    await _persist();
+  }
+
+  @override
   Future<TransactionModel?> deleteTransaction(int id) async {
     await _ensureLoaded();
     final idx = _transactions.indexWhere((t) => t.id == id);

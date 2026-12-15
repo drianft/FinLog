@@ -410,6 +410,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             tx: tx,
                             finance: finance,
                             onDelete: () => _handleDelete(tx),
+                            onEdit: _handleEdit,
                           ),
                         );
                       },
@@ -604,6 +605,25 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ),
         );
       }),
+    );
+  }
+
+  Future<void> _handleEdit(TransactionModel updated) async {
+    HapticFeedback.mediumImpact();
+    await ref
+        .read(financeControllerProvider.notifier)
+        .updateTransaction(updated);
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Transaksi berhasil diperbarui'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 2),
+        persist: false,
+        dismissDirection: DismissDirection.horizontal,
+      ),
     );
   }
 

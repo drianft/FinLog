@@ -17,6 +17,7 @@ import 'package:finlog/features/auth/providers/auth_providers.dart';
 import 'package:finlog/features/insights/finance_qa_service.dart';
 import 'package:finlog/features/parser/ai_parser_service.dart';
 import 'package:finlog/features/parser/models/parse_models.dart';
+import 'package:finlog/features/transactions/utils/edit_command_matcher.dart';
 import 'package:finlog/features/transfer_data/excel_finance_service.dart';
 
 final localDatabaseProvider = Provider<FinanceRepository>((ref) {
@@ -237,14 +238,32 @@ class SaveDraftsResult {
   final List<String> learnedRules;
 }
 
+class BulkEditResult {
+  const BulkEditResult({
+    required this.previousSnapshots,
+    required this.affectedCount,
+    required this.action,
+    this.learnedRule,
+  });
+
+  final List<TransactionModel> previousSnapshots;
+  final int affectedCount;
+  final EditActionType action;
+  final String? learnedRule;
+}
+
 class ImportExecutionResult {
   const ImportExecutionResult({
     required this.importedIds,
     required this.createdCategoriesCount,
+    this.createdWalletsCount = 0,
+    this.transferCount = 0,
   });
 
   final List<int> importedIds;
   final int createdCategoriesCount;
+  final int createdWalletsCount;
+  final int transferCount;
 
   int get importedCount => importedIds.length;
 }
@@ -344,10 +363,31 @@ class FinanceController extends AsyncNotifier<FinanceState> {
     final prevMonthExpense = results[13] as int;
     final prevMonthBreakdown = results[14] as List<CategoryBreakdown>;
 
+    final catNameById = {
+      for (final c in categories)
+        if (c.id != null) c.id!: c.name,
+    };
+    final fixedBillsSpentThisMonth = thisMonthBreakdown
+        .where((b) => BudgetEvaluator.isFixedObligationCategory(b.category.name))
+        .fold<int>(0, (sum, b) => sum + b.totalAmount);
+    final fixedBillsSpentToday = transactions
+        .where(
+          (tx) =>
+              tx.type == TransactionType.expense &&
+              !tx.transactionDate.isBefore(startOfToday) &&
+              !tx.transactionDate.isAfter(endOfToday) &&
+              BudgetEvaluator.isFixedObligationCategory(
+                catNameById[tx.categoryId] ?? '',
+              ),
+        )
+        .fold<int>(0, (sum, tx) => sum + tx.amount);
+
     final safeSpend = SafeSpendCalculator.calculate(
       settings: budgetSettings,
       spentThisMonth: spentThisMonth,
       spentToday: spentToday,
+      fixedBillsSpentThisMonth: fixedBillsSpentThisMonth,
+      fixedBillsSpentToday: fixedBillsSpentToday,
       now: now,
     );
 
@@ -577,6 +617,100 @@ class FinanceController extends AsyncNotifier<FinanceState> {
     await refresh();
   }
 
+  Future<BulkEditResult> executeBulkEdit(
+    EditCommand command, {
+    DateTime? now,
+  }) async {
+    final current = state.value ?? await future;
+    final previews = EditCommandMatcher.preview(command, current, now: now);
+    if (previews.isEmpty) {
+      return BulkEditResult(
+        previousSnapshots: const [],
+        affectedCount: 0,
+        action: command.action,
+      );
+    }
+
+    final db = ref.read(appDatabaseProvider);
+    final previousSnapshots = previews.map((p) => p.before).toList();
+    String? learnedRule;
+
+    if (command.action == EditActionType.delete) {
+      final ids = previousSnapshots
+          .map((t) => t.id)
+          .whereType<int>()
+          .toList();
+      await db.deleteTransactions(ids);
+    } else {
+      final updatedList = previews.map((p) => p.after).toList();
+      await db.updateTransactions(updatedList);
+
+      // Auto-learn merchant rule if user corrected category by keyword
+      final kw = command.filterKeyword?.trim().toLowerCase();
+      if (kw != null &&
+          kw.length >= 2 &&
+          command.newCategoryName != null &&
+          command.newType != TransactionType.transfer) {
+        final cat = EditCommandMatcher.resolveCategory(
+          command.newCategoryName,
+          current.categories,
+          forType: command.newType,
+        );
+        final wallet = command.newWalletName != null
+            ? EditCommandMatcher.resolveWallet(
+                command.newWalletName,
+                current.wallets,
+              )
+            : null;
+        if (cat?.id != null) {
+          await db.upsertMerchantRule(
+            pattern: kw,
+            categoryId: cat!.id!,
+            walletId: wallet?.id,
+          );
+          learnedRule = '$kw → ${cat.name}';
+        }
+      }
+    }
+
+    await refresh();
+    return BulkEditResult(
+      previousSnapshots: previousSnapshots,
+      affectedCount: previousSnapshots.length,
+      action: command.action,
+      learnedRule: learnedRule,
+    );
+  }
+
+  Future<void> undoBulkEdit(BulkEditResult result) async {
+    if (result.previousSnapshots.isEmpty) return;
+    final db = ref.read(appDatabaseProvider);
+
+    if (result.action == EditActionType.update) {
+      await db.updateTransactions(result.previousSnapshots);
+    } else {
+      final toRestore = result.previousSnapshots
+          .map(
+            (tx) => TransactionModel(
+              type: tx.type,
+              amount: tx.amount,
+              categoryId: tx.categoryId,
+              walletId: tx.walletId,
+              destinationWalletId: tx.destinationWalletId,
+              merchant: tx.merchant,
+              note: tx.note,
+              transactionDate: tx.transactionDate,
+              createdAt: tx.createdAt,
+              rawInput: tx.rawInput,
+            ),
+          )
+          .toList();
+      await db.insertTransactions(toRestore);
+    }
+
+    await refresh();
+  }
+
   Future<void> saveBudgetSettings(BudgetSettings settings) async {
     final db = ref.read(appDatabaseProvider);
     await db.saveBudgetSettings(settings);
@@ -628,11 +762,13 @@ class FinanceController extends AsyncNotifier<FinanceState> {
   }
 
   /// Bulk-imports parsed Excel/CSV rows into the active repository (Supabase Cloud
-  /// or local DB), optionally auto-creating missing Excel categories.
+  /// or local DB), optionally auto-creating missing Excel categories and
+  /// converting detected wallet movements into internal `transfer` entries.
   Future<ImportExecutionResult> importExcelRows({
     required List<ImportedTransactionRow> rows,
     required int defaultWalletId,
     required ImportCategoryMode categoryMode,
+    bool treatDetectedTransfersAsTransfer = true,
   }) async {
     if (rows.isEmpty) {
       return const ImportExecutionResult(
@@ -648,35 +784,106 @@ class FinanceController extends AsyncNotifier<FinanceState> {
     final wallets = [...current.wallets];
     final categories = [...current.categories];
     var createdCategoriesCount = 0;
+    var createdWalletsCount = 0;
+    var transferCount = 0;
 
     final toInsert = <TransactionModel>[];
+
+    Future<Wallet> ensureWalletByName(String name) async {
+      final clean = name.trim();
+      final existing = wallets
+          .where((w) => w.name.toLowerCase() == clean.toLowerCase())
+          .firstOrNull;
+      if (existing != null) return existing;
+
+      final walletType = _inferWalletType(clean);
+      final created = await db.insertWallet(
+        Wallet(
+          name: clean,
+          type: walletType,
+          balance: 0,
+          iconName: switch (walletType) {
+            WalletType.cash => 'payments',
+            WalletType.bank => 'account_balance',
+            WalletType.ewallet => 'account_balance_wallet',
+          },
+          colorHex: _colorForImportedWallet(clean, walletType),
+          createdAt: now,
+        ),
+      );
+      wallets.add(created);
+      createdWalletsCount++;
+      return created;
+    }
 
     for (final row in rows) {
       if (row.amount <= 0) continue;
 
-      final wallet = row.walletName != null
-          ? wallets
-                  .where(
-                    (w) =>
-                        w.name.toLowerCase() == row.walletName!.toLowerCase(),
-                  )
-                  .firstOrNull ??
-              wallets.firstWhere(
-                (w) => w.id == defaultWalletId,
-                orElse: () => wallets.first,
-              )
+      final explicitSourceName = row.walletName?.trim();
+      var wallet = (explicitSourceName != null && explicitSourceName.isNotEmpty)
+          ? await ensureWalletByName(explicitSourceName)
           : wallets.firstWhere(
               (w) => w.id == defaultWalletId,
               orElse: () => wallets.first,
             );
 
+      final isInternalTransfer =
+          row.type == TransactionType.transfer && treatDetectedTransfersAsTransfer;
+
+      if (isInternalTransfer) {
+        Wallet? destWallet;
+        final destName = row.destinationWalletName?.trim();
+        if (destName != null && destName.isNotEmpty) {
+          destWallet = await ensureWalletByName(destName);
+        }
+        // If no explicit source wallet was in the file and the default wallet
+        // collides with the destination (e.g. default Cash on a "Tarik Tunai"),
+        // fall back to a Bank wallet as source so funds move Bank -> Cash.
+        if (destWallet != null && destWallet.id == wallet.id) {
+          if (explicitSourceName == null || explicitSourceName.isEmpty) {
+            final bankFallback = wallets
+                .where(
+                  (w) => w.type == WalletType.bank && w.id != destWallet!.id,
+                )
+                .firstOrNull;
+            if (bankFallback != null) {
+              wallet = bankFallback;
+            } else {
+              destWallet = null;
+            }
+          } else {
+            destWallet = null;
+          }
+        }
+
+        transferCount++;
+        toInsert.add(
+          TransactionModel(
+            type: TransactionType.transfer,
+            amount: row.amount,
+            categoryId: null,
+            walletId: wallet.id!,
+            destinationWalletId: destWallet?.id,
+            note: row.combinedNote,
+            transactionDate: row.date,
+            createdAt: now,
+            rawInput: 'Import Excel (${row.sourceSheet})',
+          ),
+        );
+        continue;
+      }
+
+      final effectiveType = row.type == TransactionType.transfer
+          ? TransactionType.expense
+          : row.type;
+
       final resolvedCatName = ExcelFinanceService.resolveCategoryName(
         rawCategory: row.rawCategory,
-        type: row.type,
+        type: effectiveType,
         mode: categoryMode,
       );
 
-      final targetCatType = row.type == TransactionType.income
+      final targetCatType = effectiveType == TransactionType.income
           ? CategoryType.income
           : CategoryType.expense;
 
@@ -702,11 +909,11 @@ class FinanceController extends AsyncNotifier<FinanceState> {
         createdCategoriesCount++;
       }
 
-      category ??= _resolveCategory(resolvedCatName, row.type, categories);
+      category ??= _resolveCategory(resolvedCatName, effectiveType, categories);
 
       toInsert.add(
         TransactionModel(
-          type: row.type,
+          type: effectiveType,
           amount: row.amount,
           categoryId: category?.id,
           walletId: wallet.id!,
@@ -734,7 +941,40 @@ class FinanceController extends AsyncNotifier<FinanceState> {
     return ImportExecutionResult(
       importedIds: savedIds,
       createdCategoriesCount: createdCategoriesCount,
+      createdWalletsCount: createdWalletsCount,
+      transferCount: transferCount,
     );
+  }
+
+  WalletType _inferWalletType(String name) {
+    final lower = name.toLowerCase();
+    if (lower == 'cash' || lower == 'tunai') return WalletType.cash;
+    if (lower.contains('bank') ||
+        lower == 'bca' ||
+        lower == 'mandiri' ||
+        lower == 'bri' ||
+        lower == 'bni' ||
+        lower == 'bsi' ||
+        lower == 'jago' ||
+        lower == 'blu' ||
+        lower == 'cimb' ||
+        lower == 'permata') {
+      return WalletType.bank;
+    }
+    return WalletType.ewallet;
+  }
+
+  int _colorForImportedWallet(String name, WalletType type) {
+    final lower = name.toLowerCase();
+    if (lower.contains('seabank')) return 0xFFEA580C;
+    if (lower == 'dana') return 0xFF0284C7;
+    if (lower == 'ovo') return 0xFF7C3AED;
+    if (lower == 'shopeepay') return 0xFFDC2626;
+    return switch (type) {
+      WalletType.cash => 0xFF0F766E,
+      WalletType.bank => 0xFF1D4ED8,
+      WalletType.ewallet => 0xFF0284C7,
+    };
   }
 
   String _iconForImportedCategory(String name, CategoryType type) {
@@ -867,40 +1107,59 @@ final filteredTransactionsProvider = Provider<List<TransactionModel>>((ref) {
 class ChatState {
   const ChatState({
     this.isParsing = false,
+    this.isApplyingEdit = false,
     this.pendingDrafts = const [],
     this.pendingRawInput,
     this.pendingSource,
+    this.pendingEditCommand,
+    this.pendingEditSource,
     this.warningMessage,
     this.qaMessages = const [],
   });
 
   final bool isParsing;
+  final bool isApplyingEdit;
   final List<ParsedTransaction> pendingDrafts;
   final String? pendingRawInput;
   final ParseSource? pendingSource;
+  final EditCommand? pendingEditCommand;
+  final ParseSource? pendingEditSource;
   final String? warningMessage;
   final List<QaAnswer> qaMessages;
 
   bool get hasPendingDrafts => pendingDrafts.isNotEmpty;
+  bool get hasPendingEdit => pendingEditCommand != null;
 
   ChatState copyWith({
     bool? isParsing,
+    bool? isApplyingEdit,
     List<ParsedTransaction>? pendingDrafts,
     String? pendingRawInput,
     bool clearPendingRawInput = false,
     ParseSource? pendingSource,
     bool clearPendingSource = false,
+    EditCommand? pendingEditCommand,
+    bool clearPendingEditCommand = false,
+    ParseSource? pendingEditSource,
+    bool clearPendingEditSource = false,
     String? warningMessage,
     bool clearWarningMessage = false,
     List<QaAnswer>? qaMessages,
   }) {
     return ChatState(
       isParsing: isParsing ?? this.isParsing,
+      isApplyingEdit: isApplyingEdit ?? this.isApplyingEdit,
       pendingDrafts: pendingDrafts ?? this.pendingDrafts,
       pendingRawInput:
           clearPendingRawInput ? null : (pendingRawInput ?? this.pendingRawInput),
       pendingSource:
           clearPendingSource ? null : (pendingSource ?? this.pendingSource),
+      pendingEditCommand: clearPendingEditCommand
+          ? null
+          : (pendingEditCommand ?? this.pendingEditCommand),
+      pendingEditSource: clearPendingEditSource
+          ? null
+          : (pendingEditSource ?? this.pendingEditSource),
       warningMessage:
           clearWarningMessage ? null : (warningMessage ?? this.warningMessage),
       qaMessages: qaMessages ?? this.qaMessages,
@@ -930,6 +1189,19 @@ class ChatController extends Notifier<ChatState> {
         merchantRules: finance.merchantRules,
       );
 
+      if (result.isEdit && result.editCommand != null) {
+        state = state.copyWith(
+          isParsing: false,
+          pendingDrafts: const [],
+          clearPendingRawInput: true,
+          clearPendingSource: true,
+          pendingEditCommand: result.editCommand,
+          pendingEditSource: result.source,
+          clearWarningMessage: true,
+        );
+        return;
+      }
+
       if (result.isQuery && result.query != null) {
         final qaService = ref.read(financeQaServiceProvider);
         final answer = await qaService.answer(result.query!);
@@ -947,6 +1219,8 @@ class ChatController extends Notifier<ChatState> {
           pendingDrafts: result.transactions,
           pendingRawInput: trimmed,
           pendingSource: result.source,
+          clearPendingEditCommand: true,
+          clearPendingEditSource: true,
           clearWarningMessage: true,
         );
         return;
@@ -955,7 +1229,7 @@ class ChatController extends Notifier<ChatState> {
       state = state.copyWith(
         isParsing: false,
         warningMessage: result.warningMessage ??
-            'Belum bisa memahami pesan ini. Coba: "Jajan 15 ribu indomaret".',
+            'Belum bisa memahami pesan ini. Coba: "Jajan 15 ribu indomaret" atau "Ubah transaksi dari cash ke Bank".',
       );
     } catch (_) {
       state = state.copyWith(
@@ -963,6 +1237,23 @@ class ChatController extends Notifier<ChatState> {
         warningMessage: 'Terjadi kendala saat memproses input. Coba lagi.',
       );
     }
+  }
+
+  void updatePendingEdit(EditCommand updated) {
+    state = state.copyWith(pendingEditCommand: updated);
+  }
+
+  void setApplyingEdit(bool applying) {
+    state = state.copyWith(isApplyingEdit: applying);
+  }
+
+  void clearPendingEdit() {
+    state = state.copyWith(
+      isApplyingEdit: false,
+      clearPendingEditCommand: true,
+      clearPendingEditSource: true,
+      clearWarningMessage: true,
+    );
   }
 
   void updateDraft(int index, ParsedTransaction updated) {

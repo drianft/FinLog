@@ -332,6 +332,35 @@ class AppDatabase implements FinanceRepository {
     });
   }
 
+  /// Updates multiple transactions and reconciles wallet balances atomically.
+  @override
+  Future<void> updateTransactions(List<TransactionModel> items) async {
+    if (items.isEmpty) return;
+    final db = await database;
+    await db.transaction((txn) async {
+      for (final updated in items) {
+        if (updated.id == null) continue;
+        final existingRows = await txn.query(
+          'transactions',
+          where: 'id = ?',
+          whereArgs: [updated.id],
+          limit: 1,
+        );
+        if (existingRows.isEmpty) continue;
+
+        final existing = TransactionModel.fromMap(existingRows.first);
+        await _applyBalanceDelta(txn, existing, reverse: true);
+        await txn.update(
+          'transactions',
+          updated.toMap(),
+          where: 'id = ?',
+          whereArgs: [updated.id],
+        );
+        await _applyBalanceDelta(txn, updated, reverse: false);
+      }
+    });
+  }
+
   /// Deletes a transaction by [id] and atomically reverts its balance effect.
   @override
   Future<TransactionModel?> deleteTransaction(int id) async {

@@ -254,11 +254,18 @@ class FinanceQaService {
       startDate: startOfToday,
       endDate: endOfToday,
     );
+    final (fixedMonth, fixedToday) = await _fixedBillsSpent(
+      startOfMonth: startOfMonth,
+      startOfToday: startOfToday,
+      endOfToday: endOfToday,
+    );
 
     final snapshot = SafeSpendCalculator.calculate(
       settings: settings,
       spentThisMonth: spentMonth,
       spentToday: spentToday,
+      fixedBillsSpentThisMonth: fixedMonth,
+      fixedBillsSpentToday: fixedToday,
       now: now,
     );
     final check = snapshot.assessPurchase(
@@ -376,11 +383,18 @@ class FinanceQaService {
       startDate: startOfToday,
       endDate: endOfToday,
     );
+    final (fixedMonth, fixedToday) = await _fixedBillsSpent(
+      startOfMonth: startOfMonth,
+      startOfToday: startOfToday,
+      endOfToday: endOfToday,
+    );
 
     final snapshot = SafeSpendCalculator.calculate(
       settings: settings,
       spentThisMonth: spentMonth,
       spentToday: spentToday,
+      fixedBillsSpentThisMonth: fixedMonth,
+      fixedBillsSpentToday: fixedToday,
       now: now,
     );
 
@@ -393,6 +407,28 @@ class FinanceQaService {
       isPositive: snapshot.status == SafeSpendStatus.aman,
       timestamp: now,
     );
+  }
+
+  Future<(int monthFixed, int todayFixed)> _fixedBillsSpent({
+    required DateTime startOfMonth,
+    required DateTime startOfToday,
+    required DateTime endOfToday,
+  }) async {
+    final monthBreakdown = await _db.getExpenseBreakdown(
+      startDate: startOfMonth,
+      endDate: endOfToday,
+    );
+    final todayBreakdown = await _db.getExpenseBreakdown(
+      startDate: startOfToday,
+      endDate: endOfToday,
+    );
+    final monthFixed = monthBreakdown
+        .where((b) => BudgetEvaluator.isFixedObligationCategory(b.category.name))
+        .fold<int>(0, (sum, b) => sum + b.totalAmount);
+    final todayFixed = todayBreakdown
+        .where((b) => BudgetEvaluator.isFixedObligationCategory(b.category.name))
+        .fold<int>(0, (sum, b) => sum + b.totalAmount);
+    return (monthFixed, todayFixed);
   }
 
   Future<QaAnswer> _answerBudgetEvaluation(

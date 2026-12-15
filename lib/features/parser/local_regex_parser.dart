@@ -215,7 +215,22 @@ class LocalRegexParser {
       );
     }
 
-    // 1. Detect Q&A intent first
+    // 1. Detect AI Agent bulk/single edit intent first
+    final editCommand = _tryParseEditCommand(
+      trimmed,
+      wallets: wallets,
+      categories: categories,
+    );
+    if (editCommand != null) {
+      return ParseResult(
+        intent: ParseIntent.editTransactions,
+        editCommand: editCommand,
+        source: ParseSource.localRegex,
+        rawInput: rawInput,
+      );
+    }
+
+    // 2. Detect Q&A intent
     final query = _tryParseQuery(
       trimmed,
       wallets: wallets,
@@ -230,7 +245,7 @@ class LocalRegexParser {
       );
     }
 
-    // 2. Otherwise parse one or more transactions
+    // 3. Otherwise parse one or more transactions
     final segments = _splitIntoSegments(trimmed);
     final sharedDate = _extractDate(trimmed, now);
     final transactions = <ParsedTransaction>[];
@@ -265,6 +280,708 @@ class LocalRegexParser {
       source: ParseSource.localRegex,
       rawInput: rawInput,
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // AI Agent Edit / Bulk-Edit Command Detection
+  // ---------------------------------------------------------------------------
+
+  static const Map<String, int> _monthLookup = {
+    'januari': 1,
+    'jan': 1,
+    'februari': 2,
+    'feb': 2,
+    'maret': 3,
+    'mar': 3,
+    'april': 4,
+    'apr': 4,
+    'mei': 5,
+    'may': 5,
+    'juni': 6,
+    'jun': 6,
+    'juli': 7,
+    'jul': 7,
+    'agustus': 8,
+    'agt': 8,
+    'agu': 8,
+    'aug': 8,
+    'september': 9,
+    'sept': 9,
+    'sep': 9,
+    'oktober': 10,
+    'okt': 10,
+    'oct': 10,
+    'november': 11,
+    'nov': 11,
+    'desember': 12,
+    'des': 12,
+    'dec': 12,
+  };
+
+  EditCommand? _tryParseEditCommand(
+    String input, {
+    required List<Wallet> wallets,
+    required List<Category> categories,
+  }) {
+    final lower = input.toLowerCase().trim();
+
+    // Never hijack questions like "gimana cara ubah transaksi?"
+    if (lower.contains('?') ||
+        RegExp(r'^\s*(gimana|bagaimana|berapa|brp|cara|apakah)\b')
+            .hasMatch(lower)) {
+      return null;
+    }
+
+    final hasStrongUpdateVerb = RegExp(
+      r'\b(ubah|ubahin|rubah|ganti|gantiin|koreksi|edit|perbaiki|konversi|jadikan|jadiin)\b',
+    ).hasMatch(lower);
+    final hasMoveVerb = RegExp(
+      r'\b(pindah|pindahin|pindahkan|geser|alihkan)\b',
+    ).hasMatch(lower);
+    final hasDeleteVerb = RegExp(
+      r'\b(hapus|hapusin|buang|delete)\b',
+    ).hasMatch(lower);
+
+    if (!hasStrongUpdateVerb && !hasMoveVerb && !hasDeleteVerb) {
+      return null;
+    }
+
+    final hasRecordNoun = RegExp(
+      r'\b(transaksi|catatan|riwayat|data|dompet|wallet|rekening|kategori|nominal|jumlah|tipe|jenis|semua|seluruh|terakhir|barusan)\b',
+    ).hasMatch(lower);
+    final hasTransformConnector = RegExp(
+      r'\b(menjadi|jadi|sebagai)\b',
+    ).hasMatch(lower) ||
+        RegExp(r'\bdari\b.+\bke\b').hasMatch(lower);
+
+    // Avoid hijacking normal transfers like "pindah saldo bca ke gopay 100rb"
+    if (hasMoveVerb && !hasStrongUpdateVerb && !hasDeleteVerb) {
+      final hasAmount = _extractAmount(lower) != null;
+      if (hasAmount && !hasRecordNoun) {
+        return null;
+      }
+      if (!hasRecordNoun && !hasTransformConnector) {
+        return null;
+      }
+    }
+
+    // Avoid hijacking expenses like "ganti oli motor 75rb" or "perbaiki hp 200rb"
+    if (hasStrongUpdateVerb && !hasDeleteVerb) {
+      if (!hasRecordNoun && !hasTransformConnector) {
+        return null;
+      }
+    }
+
+    // Avoid hijacking expenses like "buang sampah 10rb"
+    if (hasDeleteVerb && !hasStrongUpdateVerb && !hasMoveVerb) {
+      if (!hasRecordNoun) {
+        return null;
+      }
+      final parsedFilter = _parseEditFilterPart(
+        lower,
+        wallets: wallets,
+        categories: categories,
+        isWalletTargetSwap: false,
+      );
+      if (!parsedFilter.hasAnyFilter && !RegExp(r'\b(semua|seluruh)\b').hasMatch(lower)) {
+        return null;
+      }
+      return EditCommand(
+        action: EditActionType.delete,
+        filterWalletName: parsedFilter.walletName,
+        filterCategoryName: parsedFilter.categoryName,
+        filterType: parsedFilter.type,
+        filterKeyword: parsedFilter.keyword,
+        filterTimeframe: parsedFilter.timeframe,
+        filterMonth: parsedFilter.month,
+        filterYear: parsedFilter.year,
+        onlyLatest: parsedFilter.onlyLatest,
+        summary: _buildEditSummary(
+          action: EditActionType.delete,
+          filterWalletName: parsedFilter.walletName,
+          filterCategoryName: parsedFilter.categoryName,
+          filterKeyword: parsedFilter.keyword,
+          onlyLatest: parsedFilter.onlyLatest,
+        ),
+        rawInstruction: input,
+      );
+    }
+
+    // Split into filterPart (left) and targetPart (right)
+    String? filterPart;
+    String? targetPart;
+
+    final becomeMatch = RegExp(r'\b(menjadi|jadi|sebagai)\b').firstMatch(lower);
+    if (becomeMatch != null) {
+      filterPart = lower.substring(0, becomeMatch.start).trim();
+      targetPart = lower.substring(becomeMatch.end).trim();
+    } else {
+      final keMatches = RegExp(r'\bke\b').allMatches(lower).toList();
+      if (keMatches.isNotEmpty) {
+        final splitMatch = keMatches.last;
+        filterPart = lower.substring(0, splitMatch.start).trim();
+        targetPart = lower.substring(splitMatch.end).trim();
+      }
+    }
+
+    if (filterPart == null ||
+        targetPart == null ||
+        targetPart.isEmpty ||
+        filterPart.isEmpty) {
+      return null;
+    }
+
+    // Parse target mutations from targetPart
+    TransactionType? newType;
+    String? newWalletName;
+    String? newDestinationWalletName;
+    String? newCategoryName;
+    int? newAmount;
+
+    final filterMentionsCategory =
+        RegExp(r'\bkategori\b').hasMatch(filterPart);
+    final filterMentionsWallet = RegExp(
+      r'\b(dompet|wallet|rekening|rek|dari)\b',
+    ).hasMatch(filterPart) ||
+        hasMoveVerb;
+    final filterMentionsAmount =
+        RegExp(r'\b(nominal|jumlah|harga|angka|rp)\b').hasMatch(filterPart);
+
+    // 1. Target type ("transfer ke seabank", "pemasukan", "pengeluaran")
+    if (RegExp(r'\b(transfer|mutasi|pindah\s*dompet)\b')
+        .hasMatch(targetPart)) {
+      newType = TransactionType.transfer;
+      final fromInTarget = _findWalletAfterPrepositionOrAlias(
+        targetPart,
+        'dari',
+        wallets,
+      );
+      final toInTarget = _findWalletAfterPrepositionOrAlias(
+        targetPart,
+        'ke',
+        wallets,
+      );
+      if (fromInTarget != null) {
+        newWalletName = fromInTarget.name;
+      }
+      if (toInTarget != null) {
+        newDestinationWalletName = toInTarget.name;
+      } else {
+        // Fallback: any wallet mentioned in targetPart other than fromInTarget
+        final strippedTarget = targetPart
+            .replaceAll(RegExp(r'\b(transfer|mutasi|pindah\s*dompet|ke|dari)\b'), ' ')
+            .trim();
+        final anyWallet = _resolveWalletOrAlias(strippedTarget, wallets);
+        if (anyWallet != null && anyWallet.name != newWalletName) {
+          newDestinationWalletName = anyWallet.name;
+        }
+      }
+    } else if (RegExp(r'\b(pemasukan|income|uang\s*masuk)\b')
+        .hasMatch(targetPart)) {
+      newType = TransactionType.income;
+    } else if (RegExp(r'\b(pengeluaran|expense|uang\s*keluar)\b')
+        .hasMatch(targetPart)) {
+      newType = TransactionType.expense;
+    }
+
+    // 2. Target amount ("ubah nominal transaksi terakhir jadi 25rb")
+    final targetAmount = _extractAmount(targetPart);
+    if (targetAmount != null &&
+        targetAmount > 0 &&
+        (filterMentionsAmount ||
+            (_resolveWalletOrAlias(targetPart, wallets) == null &&
+                _resolveTargetCategory(targetPart, categories, targetType: newType) ==
+                    null))) {
+      newAmount = targetAmount;
+    }
+
+    // 3. Target wallet vs category (when not purely a transfer conversion)
+    if (newType != TransactionType.transfer) {
+      final explicitTargetCategory =
+          RegExp(r'\bkategori\b').hasMatch(targetPart);
+      final explicitTargetWallet =
+          RegExp(r'\b(dompet|wallet|rekening|rek)\b').hasMatch(targetPart);
+
+      final walletMatch = _resolveWalletOrAlias(targetPart, wallets);
+      final categoryMatch = _resolveTargetCategory(
+        targetPart,
+        categories,
+        targetType: newType,
+      );
+
+      if (explicitTargetCategory && categoryMatch != null) {
+        newCategoryName = categoryMatch;
+      } else if (explicitTargetWallet && walletMatch != null) {
+        newWalletName = walletMatch.name;
+      } else if (walletMatch != null && categoryMatch == null) {
+        newWalletName = walletMatch.name;
+      } else if (categoryMatch != null && walletMatch == null) {
+        newCategoryName = categoryMatch;
+      } else if (walletMatch != null && categoryMatch != null) {
+        if (filterMentionsCategory && !filterMentionsWallet) {
+          newCategoryName = categoryMatch;
+        } else {
+          newWalletName = walletMatch.name;
+        }
+      }
+    }
+
+    final hasMutation = newWalletName != null ||
+        newDestinationWalletName != null ||
+        newCategoryName != null ||
+        newType != null ||
+        newAmount != null;
+    if (!hasMutation) {
+      return null;
+    }
+
+    final parsedFilter = _parseEditFilterPart(
+      filterPart,
+      wallets: wallets,
+      categories: categories,
+      isWalletTargetSwap: newWalletName != null && newType == null,
+    );
+
+    return EditCommand(
+      action: EditActionType.update,
+      filterWalletName: parsedFilter.walletName,
+      filterCategoryName: parsedFilter.categoryName,
+      filterType: parsedFilter.type,
+      filterKeyword: parsedFilter.keyword,
+      filterTimeframe: parsedFilter.timeframe,
+      filterMonth: parsedFilter.month,
+      filterYear: parsedFilter.year,
+      onlyLatest: parsedFilter.onlyLatest,
+      newWalletName: newWalletName,
+      newDestinationWalletName: newDestinationWalletName,
+      newCategoryName: newCategoryName,
+      newType: newType,
+      newAmount: newAmount,
+      summary: _buildEditSummary(
+        action: EditActionType.update,
+        filterWalletName: parsedFilter.walletName,
+        filterCategoryName: parsedFilter.categoryName,
+        filterKeyword: parsedFilter.keyword,
+        onlyLatest: parsedFilter.onlyLatest,
+        newWalletName: newWalletName,
+        newDestinationWalletName: newDestinationWalletName,
+        newCategoryName: newCategoryName,
+        newType: newType,
+        newAmount: newAmount,
+      ),
+      rawInstruction: input,
+    );
+  }
+
+  ({
+    String? walletName,
+    String? categoryName,
+    TransactionType? type,
+    String? keyword,
+    QueryTimeframe? timeframe,
+    int? month,
+    int? year,
+    bool onlyLatest,
+    bool hasAnyFilter,
+  }) _parseEditFilterPart(
+    String filterPart, {
+    required List<Wallet> wallets,
+    required List<Category> categories,
+    required bool isWalletTargetSwap,
+  }) {
+    var working = filterPart.toLowerCase();
+
+    // 1. onlyLatest
+    final onlyLatest =
+        RegExp(r'\b(terakhir|barusan|paling\s*baru|terbaru)\b').hasMatch(working);
+    working = working.replaceAll(
+      RegExp(r'\b(terakhir|barusan|paling\s*baru|terbaru)\b'),
+      ' ',
+    );
+
+    // 2. Explicit month & optional year (e.g. "bulan november 2026")
+    int? filterMonth;
+    int? filterYear;
+    final yearMatch = RegExp(r'\b(20\d{2})\b').firstMatch(working);
+    if (yearMatch != null) {
+      filterYear = int.tryParse(yearMatch.group(1)!);
+      working = working.replaceFirst(yearMatch.group(0)!, ' ');
+    }
+    for (final entry in _monthLookup.entries) {
+      final monthRegex = RegExp('\\b(?:bulan\\s+)?${entry.key}\\b');
+      if (monthRegex.hasMatch(working)) {
+        filterMonth = entry.value;
+        working = working.replaceAll(monthRegex, ' ');
+        break;
+      }
+    }
+
+    // 3. Explicit relative timeframe (only when stated; default is all-time)
+    QueryTimeframe? filterTimeframe;
+    if (filterMonth == null) {
+      if (RegExp(r'\b(bulan\s*lalu|bulan\s*kemarin|bulan\s*kemaren)\b')
+          .hasMatch(working)) {
+        filterTimeframe = QueryTimeframe.lastMonth;
+        working = working.replaceAll(
+          RegExp(r'\b(bulan\s*lalu|bulan\s*kemarin|bulan\s*kemaren)\b'),
+          ' ',
+        );
+      } else if (RegExp(r'\b(hari\s*ini|today)\b').hasMatch(working)) {
+        filterTimeframe = QueryTimeframe.today;
+        working = working.replaceAll(RegExp(r'\b(hari\s*ini|today)\b'), ' ');
+      } else if (RegExp(r'\b(kemarin|kemaren|kmrn|yesterday)\b')
+          .hasMatch(working)) {
+        filterTimeframe = QueryTimeframe.yesterday;
+        working = working.replaceAll(
+          RegExp(r'\b(kemarin|kemaren|kmrn|yesterday)\b'),
+          ' ',
+        );
+      } else if (RegExp(r'\b(minggu\s*ini|pekan\s*ini|7\s*hari)\b')
+          .hasMatch(working)) {
+        filterTimeframe = QueryTimeframe.thisWeek;
+        working = working.replaceAll(
+          RegExp(r'\b(minggu\s*ini|pekan\s*ini|7\s*hari)\b'),
+          ' ',
+        );
+      } else if (RegExp(r'\b(bulan\s*ini)\b').hasMatch(working)) {
+        filterTimeframe = QueryTimeframe.thisMonth;
+        working = working.replaceAll(RegExp(r'\b(bulan\s*ini)\b'), ' ');
+      }
+    }
+
+    // 4. Exact category name match in filterPart (longest first, before stripping
+    // transaction type words so "Transfer antar rekening" matches as a category)
+    String? filterCategoryName;
+    final sortedCategories = [...categories]
+      ..sort((a, b) => b.name.length.compareTo(a.name.length));
+    for (final cat in sortedCategories) {
+      final catLower = cat.name.toLowerCase();
+      final catRegex = RegExp('\\b${RegExp.escape(catLower)}\\b');
+      if (catRegex.hasMatch(working)) {
+        filterCategoryName = cat.name;
+        working = working.replaceAll(catRegex, ' ');
+        break;
+      }
+    }
+
+    // 5. Explicit filter transaction type
+    TransactionType? filterType;
+    if (RegExp(r'\b(pengeluaran|expense)\b').hasMatch(working)) {
+      filterType = TransactionType.expense;
+      working = working.replaceAll(RegExp(r'\b(pengeluaran|expense)\b'), ' ');
+    } else if (RegExp(r'\b(pemasukan|income)\b').hasMatch(working)) {
+      filterType = TransactionType.income;
+      working = working.replaceAll(RegExp(r'\b(pemasukan|income)\b'), ' ');
+    } else if (filterCategoryName == null &&
+        RegExp(r'\btransfer\b').hasMatch(working) &&
+        !RegExp(r'\btransfer\s+(antar|ke|ayah|ibu|mama|papa)\b')
+            .hasMatch(working)) {
+      filterType = TransactionType.transfer;
+      working = working.replaceAll(RegExp(r'\btransfer\b'), ' ');
+    }
+
+    // 6. Filter wallet detection:
+    // Prefer explicit prepositions ("dari cash", "di cash", "pakai cash", "dompet cash")
+    String? filterWalletName;
+    String? matchedWalletPattern;
+    for (final prep in ['dari', 'di', 'pakai', 'pake', 'via', 'dompet', 'wallet', 'rekening', 'rek']) {
+      final res = _findWalletMatchAfterPrepositionOrAlias(working, prep, wallets);
+      if (res != null) {
+        filterWalletName = res.wallet.name;
+        matchedWalletPattern = res.matchedText;
+        break;
+      }
+    }
+    if (matchedWalletPattern != null) {
+      working = working.replaceFirst(matchedWalletPattern, ' ');
+    }
+
+    // Strip edit verbs & boilerplate words to isolate remaining keyword / bare wallet
+    working = working.replaceAll(
+      RegExp(
+        r'\b(ubah|ubahin|rubah|ganti|gantiin|pindah|pindahin|pindahkan|geser|alihkan|koreksi|edit|perbaiki|konversi|jadikan|jadiin|hapus|hapusin|buang|delete)\b',
+      ),
+      ' ',
+    );
+    working = working.replaceAll(
+      RegExp(
+        r'\b(semua|seluruh|segala|transaksi|catatan|riwayat|data|yang|yg|ada|dari|di|pakai|pake|via|untuk|buat|dengan|berupa|pada|dompet|wallet|rekening|rek|kategori|nominal|jumlah|tipe|jenis|sumber|asal|nya|dong|tolong|coba|please|pls|ya|aku|saya|ku)\b',
+      ),
+      ' ',
+    );
+    working = working
+        .replaceAll(RegExp(r'[^\w\s&/-]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    // If wallet wasn't matched via preposition, check if remaining text IS a wallet
+    // (e.g. "ubah transaksi cash ke bca") or wallet swap without topup/isi prefix
+    if (filterWalletName == null && working.isNotEmpty) {
+      final hasNoteActionPrefix =
+          RegExp(r'^(isi|top\s*up|topup|tarik|ambil|setor)\b').hasMatch(working);
+      final bareWallet = _resolveWalletOrAlias(working, wallets);
+      if (bareWallet != null && !hasNoteActionPrefix) {
+        final isExactWalletOrAlias = _isOnlyWalletOrAlias(working, wallets);
+        if (isExactWalletOrAlias || isWalletTargetSwap) {
+          filterWalletName = bareWallet.name;
+          working = _stripWalletWords(working, bareWallet);
+        }
+      }
+    }
+
+    final keyword = working.length >= 2 ? working : null;
+    final hasAnyFilter = filterWalletName != null ||
+        filterCategoryName != null ||
+        filterType != null ||
+        keyword != null ||
+        filterTimeframe != null ||
+        filterMonth != null ||
+        onlyLatest;
+
+    return (
+      walletName: filterWalletName,
+      categoryName: filterCategoryName,
+      type: filterType,
+      keyword: keyword,
+      timeframe: filterTimeframe,
+      month: filterMonth,
+      year: filterYear,
+      onlyLatest: onlyLatest,
+      hasAnyFilter: hasAnyFilter,
+    );
+  }
+
+  Wallet? _resolveWalletOrAlias(String text, List<Wallet> wallets) {
+    final lower = text.trim().toLowerCase();
+    if (lower.isEmpty) return null;
+
+    final sorted = [...wallets]
+      ..sort((a, b) => b.name.length.compareTo(a.name.length));
+    for (final w in sorted) {
+      final wLower = w.name.toLowerCase();
+      if (lower == wLower ||
+          RegExp('\\b${RegExp.escape(wLower)}\\b').hasMatch(lower)) {
+        return w;
+      }
+      if (wLower == 'gopay' && RegExp(r'\bgo\s*pay\b').hasMatch(lower)) {
+        return w;
+      }
+      if (wLower == 'shopeepay' && RegExp(r'\bshopee\s*pay\b').hasMatch(lower)) {
+        return w;
+      }
+    }
+
+    if (RegExp(r'\b(cash|tunai|uang\s*tunai|dompet\s*tunai)\b')
+        .hasMatch(lower)) {
+      return wallets.where((w) => w.type == WalletType.cash).firstOrNull;
+    }
+    if (RegExp(r'\b(bank|rekening|rek|tabungan|atm)\b').hasMatch(lower)) {
+      return wallets.where((w) => w.type == WalletType.bank).firstOrNull;
+    }
+    if (RegExp(r'\b(e-?wallet|ewallet|dompet\s*digital)\b').hasMatch(lower)) {
+      return wallets.where((w) => w.type == WalletType.ewallet).firstOrNull;
+    }
+
+    return null;
+  }
+
+  bool _isOnlyWalletOrAlias(String cleaned, List<Wallet> wallets) {
+    final lower = cleaned.trim().toLowerCase();
+    for (final w in wallets) {
+      if (lower == w.name.toLowerCase()) return true;
+    }
+    return const {
+      'cash',
+      'tunai',
+      'uang tunai',
+      'bank',
+      'rekening',
+      'rek',
+      'ewallet',
+      'e-wallet',
+      'dompet digital',
+      'go pay',
+      'shopee pay',
+    }.contains(lower);
+  }
+
+  String _stripWalletWords(String text, Wallet wallet) {
+    var result = text.replaceAll(
+      RegExp('\\b${RegExp.escape(wallet.name.toLowerCase())}\\b'),
+      ' ',
+    );
+    if (wallet.type == WalletType.cash) {
+      result = result.replaceAll(RegExp(r'\b(cash|tunai|uang\s*tunai)\b'), ' ');
+    } else if (wallet.type == WalletType.bank) {
+      result = result.replaceAll(RegExp(r'\b(bank|rekening|rek)\b'), ' ');
+    } else if (wallet.type == WalletType.ewallet) {
+      result = result.replaceAll(RegExp(r'\b(e-?wallet|ewallet)\b'), ' ');
+    }
+    return result.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  Wallet? _findWalletAfterPrepositionOrAlias(
+    String lower,
+    String prep,
+    List<Wallet> wallets,
+  ) {
+    return _findWalletMatchAfterPrepositionOrAlias(lower, prep, wallets)?.wallet;
+  }
+
+  ({Wallet wallet, String matchedText})? _findWalletMatchAfterPrepositionOrAlias(
+    String lower,
+    String prep,
+    List<Wallet> wallets,
+  ) {
+    final sorted = [...wallets]
+      ..sort((a, b) => b.name.length.compareTo(a.name.length));
+    for (final w in sorted) {
+      final regex = RegExp(
+        '\\b$prep\\s+(?:dompet\\s+|wallet\\s+|rekening\\s+|rek\\s+)?${RegExp.escape(w.name.toLowerCase())}\\b',
+      );
+      final match = regex.firstMatch(lower);
+      if (match != null) {
+        return (wallet: w, matchedText: match.group(0)!);
+      }
+    }
+
+    // Generic aliases after preposition (e.g., "dari cash", "dari tunai", "dari bank", "ke bank")
+    final aliasSpecs = <(RegExp, WalletType)>[
+      (
+        RegExp(
+          '\\b$prep\\s+(?:dompet\\s+|uang\\s+)?(cash|tunai|uang\\s*tunai)\\b',
+        ),
+        WalletType.cash,
+      ),
+      (
+        RegExp('\\b$prep\\s+(?:akun\\s+)?(bank|rekening|rek)\\b'),
+        WalletType.bank,
+      ),
+      (
+        RegExp('\\b$prep\\s+(e-?wallet|ewallet|dompet\\s*digital)\\b'),
+        WalletType.ewallet,
+      ),
+    ];
+
+    for (final (regex, type) in aliasSpecs) {
+      final match = regex.firstMatch(lower);
+      if (match != null) {
+        final target = wallets.where((w) => w.type == type).firstOrNull;
+        if (target != null) {
+          return (wallet: target, matchedText: match.group(0)!);
+        }
+      }
+    }
+
+    return null;
+  }
+
+  String? _resolveTargetCategory(
+    String targetPart,
+    List<Category> categories, {
+    TransactionType? targetType,
+  }) {
+    final lower = targetPart.trim().toLowerCase();
+    if (lower.isEmpty) return null;
+
+    final scoped = targetType == null
+        ? categories
+        : categories
+            .where(
+              (c) =>
+                  c.type ==
+                  (targetType == TransactionType.income
+                      ? CategoryType.income
+                      : CategoryType.expense),
+            )
+            .toList();
+
+    final sorted = [...scoped]
+      ..sort((a, b) => b.name.length.compareTo(a.name.length));
+    for (final cat in sorted) {
+      if (RegExp('\\b${RegExp.escape(cat.name.toLowerCase())}\\b')
+          .hasMatch(lower)) {
+        return cat.name;
+      }
+    }
+
+    // Friendly short aliases on the target side
+    if (targetType != TransactionType.income) {
+      for (final entry in _expenseCategoryKeywords.entries) {
+        for (final kw in entry.value) {
+          if (RegExp('\\b${RegExp.escape(kw.trim())}\\b').hasMatch(lower)) {
+            final resolved = _resolveCategoryName(entry.key, scoped);
+            if (scoped.any((c) => c.name == resolved)) return resolved;
+          }
+        }
+      }
+    }
+    if (targetType != TransactionType.expense) {
+      for (final entry in _incomeCategoryKeywords.entries) {
+        for (final kw in entry.value) {
+          if (RegExp('\\b${RegExp.escape(kw.trim())}\\b').hasMatch(lower)) {
+            final resolved = _resolveCategoryName(entry.key, scoped);
+            if (scoped.any((c) => c.name == resolved)) return resolved;
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  String _buildEditSummary({
+    required EditActionType action,
+    String? filterWalletName,
+    String? filterCategoryName,
+    String? filterKeyword,
+    bool onlyLatest = false,
+    String? newWalletName,
+    String? newDestinationWalletName,
+    String? newCategoryName,
+    TransactionType? newType,
+    int? newAmount,
+  }) {
+    if (action == EditActionType.delete) {
+      if (onlyLatest) return 'Hapus transaksi terakhir';
+      if (filterWalletName != null) {
+        return 'Hapus transaksi dari $filterWalletName';
+      }
+      if (filterKeyword != null) return 'Hapus transaksi "$filterKeyword"';
+      if (filterCategoryName != null) {
+        return 'Hapus transaksi kategori $filterCategoryName';
+      }
+      return 'Hapus transaksi terpilih';
+    }
+
+    final changes = <String>[];
+    if (newType != null) {
+      if (newType == TransactionType.transfer &&
+          newDestinationWalletName != null) {
+        changes.add('Transfer → $newDestinationWalletName');
+      } else {
+        changes.add('Tipe → ${newType.label}');
+      }
+    }
+    if (newWalletName != null) {
+      changes.add(
+        filterWalletName != null
+            ? 'Dompet $filterWalletName → $newWalletName'
+            : 'Dompet → $newWalletName',
+      );
+    }
+    if (newCategoryName != null) {
+      changes.add(
+        filterCategoryName != null
+            ? 'Kategori $filterCategoryName → $newCategoryName'
+            : 'Kategori → $newCategoryName',
+      );
+    }
+    if (newAmount != null) {
+      changes.add('Nominal baru');
+    }
+    if (changes.isEmpty) return 'Ubah transaksi terpilih';
+    return 'Ubah ${changes.join(' • ')}';
   }
 
   // ---------------------------------------------------------------------------

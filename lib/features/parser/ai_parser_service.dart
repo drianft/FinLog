@@ -87,6 +87,9 @@ class AiParserService {
         'input': rawInput,
         'currentDate': now.toIso8601String(),
         'wallets': wallets.map((w) => w.name).toList(),
+        'walletTypes': {
+          for (final w in wallets) w.name: w.type.value,
+        },
         'categories': {
           'expense': categories
               .where((c) => c.type == CategoryType.expense)
@@ -129,7 +132,7 @@ class AiParserService {
           defaultWalletName: defaultWalletName,
           source: ParseSource.ai,
         );
-        if (parsed.hasTransactions || parsed.isQuery) {
+        if (parsed.hasTransactions || parsed.isQuery || parsed.isEdit) {
           return parsed;
         }
       }

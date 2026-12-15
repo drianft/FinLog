@@ -72,6 +72,32 @@ void main() {
       expect(check.isSafeMonthly, isTrue);
       expect(check.hasEnoughBalance, isTrue);
     });
+
+    test('does not double-count fixedBills already paid in monthly expenses', () {
+      final settings = BudgetSettings(
+        monthlyBudget: 4850000,
+        fixedBills: 1000000,
+        savingsTarget: 970000,
+        updatedAt: DateTime(2026, 12, 1),
+      );
+      // Pool = 4.850.000 - 1.000.000 - 970.000 = 2.880.000
+      // Total expense = 2.800.000, of which 1.000.000 is fixedBills (Tagihan/Keluarga)
+      // Effective discretionary spent = 1.800.000 -> remainingMonth = 1.080.000
+      // On Dec 14 -> 18 days remaining -> 1.080.000 / 18 = 60.000/day
+      final snapshot = SafeSpendCalculator.calculate(
+        settings: settings,
+        spentThisMonth: 2800000,
+        spentToday: 0,
+        fixedBillsSpentThisMonth: 1000000,
+        fixedBillsSpentToday: 0,
+        now: DateTime(2026, 12, 14),
+      );
+
+      expect(snapshot.remainingMonth, 1080000);
+      expect(snapshot.dailyAllowance, 60000);
+      expect(snapshot.safeToSpendToday, 60000);
+      expect(snapshot.status, SafeSpendStatus.aman);
+    });
   });
 
   group('AppDatabase seeding & atomic balances', () {

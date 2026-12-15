@@ -26,6 +26,7 @@ class ImportedTransactionRow {
     this.rawCategory,
     this.extraNote,
     this.walletName,
+    this.destinationWalletName,
     required this.sourceSheet,
   });
 
@@ -36,20 +37,30 @@ class ImportedTransactionRow {
   final String? rawCategory;
   final String? extraNote;
   final String? walletName;
+  final String? destinationWalletName;
   final String sourceSheet;
+
+  bool get isTransfer => type == TransactionType.transfer;
 
   String get combinedNote {
     final cleanName = name.trim();
     final cleanExtra = extraNote?.trim() ?? '';
+    final isTransferArrowNote = type == TransactionType.transfer &&
+        (cleanExtra.contains('→') || cleanExtra.contains('->'));
     final hasExtra = cleanExtra.isNotEmpty &&
         cleanExtra != '-' &&
+        !isTransferArrowNote &&
         cleanExtra.toLowerCase() != cleanName.toLowerCase();
     if (cleanName.isNotEmpty && hasExtra) {
       return '$cleanName — $cleanExtra';
     }
     if (cleanName.isNotEmpty) return cleanName;
     if (hasExtra) return cleanExtra;
-    return type == TransactionType.income ? 'Pemasukan' : 'Pengeluaran';
+    return switch (type) {
+      TransactionType.income => 'Pemasukan',
+      TransactionType.expense => 'Pengeluaran',
+      TransactionType.transfer => 'Transfer antar-dompet',
+    };
   }
 }
 
@@ -78,6 +89,10 @@ class ExcelImportPreview {
       .where((r) => r.type == TransactionType.expense)
       .fold(0, (sum, r) => sum + r.amount);
 
+  int get totalTransfer => rows
+      .where((r) => r.type == TransactionType.transfer)
+      .fold(0, (sum, r) => sum + r.amount);
+
   int get netAmount => totalIncome - totalExpense;
 
   int get incomeCount =>
@@ -86,7 +101,11 @@ class ExcelImportPreview {
   int get expenseCount =>
       rows.where((r) => r.type == TransactionType.expense).length;
 
+  int get transferCount =>
+      rows.where((r) => r.type == TransactionType.transfer).length;
+
   Set<String> get uniqueRawCategories => rows
+      .where((r) => !r.isTransfer)
       .map((r) => r.rawCategory?.trim())
       .whereType<String>()
       .where((c) => c.isNotEmpty && c != '-')
@@ -101,7 +120,9 @@ class _ColumnMap {
     required this.noteCol,
     required this.incomeCol,
     required this.expenseCol,
+    required this.transferCol,
     required this.walletCol,
+    required this.destinationWalletCol,
   });
 
   final int dateCol;
@@ -110,7 +131,9 @@ class _ColumnMap {
   final int noteCol;
   final int incomeCol;
   final int expenseCol;
+  final int transferCol;
   final int walletCol;
+  final int destinationWalletCol;
 }
 
 class ExcelFinanceService {
@@ -214,11 +237,15 @@ class ExcelFinanceService {
       backgroundColorHex: ExcelColor.fromHexString('#E2E8F0'),
     );
 
-    // 1. Build monthly sheets and collect period stats
+    // 1. Build monthly sheets and collect period & per-wallet stats
     final periodStats = <_PeriodSummary>[];
     final globalCatSpend = <String, int>{};
     final globalCatCount = <String, int>{};
     final activeDays = <String>{};
+    final walletStats = <String, _WalletFlowSummary>{};
+
+    _WalletFlowSummary walletFlow(String name) =>
+        walletStats.putIfAbsent(name, () => _WalletFlowSummary(name));
 
     var runningOpeningBalance = 0;
     for (final monthKey in monthKeys) {
@@ -228,50 +255,65 @@ class ExcelFinanceService {
 
       var monthIncome = 0;
       var monthExpense = 0;
+      var monthTransfer = 0;
+      var monthTransferCount = 0;
       var runningBalance = runningOpeningBalance;
       final monthCatSpend = <String, int>{};
       final monthCatCount = <String, int>{};
 
       for (final tx in monthTxs) {
         activeDays.add(_formatIsoDate(tx.transactionDate));
+        final srcName = walletById[tx.walletId] ?? 'BCA';
+        final dstName = walletById[tx.destinationWalletId];
         if (tx.type == TransactionType.income) {
           monthIncome += tx.amount;
+          walletFlow(srcName).income += tx.amount;
         } else if (tx.type == TransactionType.expense) {
           monthExpense += tx.amount;
+          walletFlow(srcName).expense += tx.amount;
           final catName = catById[tx.categoryId] ?? 'Lainnya';
           monthCatSpend[catName] = (monthCatSpend[catName] ?? 0) + tx.amount;
           monthCatCount[catName] = (monthCatCount[catName] ?? 0) + 1;
           globalCatSpend[catName] = (globalCatSpend[catName] ?? 0) + tx.amount;
           globalCatCount[catName] = (globalCatCount[catName] ?? 0) + 1;
+        } else {
+          monthTransfer += tx.amount;
+          monthTransferCount++;
+          walletFlow(srcName).transferOut += tx.amount;
+          if (dstName != null && dstName.isNotEmpty) {
+            walletFlow(dstName).transferIn += tx.amount;
+          }
         }
       }
       final monthClosing = runningOpeningBalance + monthIncome - monthExpense;
 
       // Top title row
       _setCell(sheet, 0, 0, TextCellValue('Catatan Keuangan Pribadi'), style: titleStyle);
-      for (var c = 1; c <= 7; c++) {
+      for (var c = 1; c <= 9; c++) {
         _setCell(sheet, c, 0, TextCellValue(''), style: titleStyle);
       }
       _setCell(
         sheet,
-        9,
+        11,
         0,
         TextCellValue(
           '${sheetName.toUpperCase()} • ${monthTxs.length} BARIS • FINLOG',
         ),
         style: titleStyle,
       );
-      for (var c = 10; c <= 12; c++) {
+      for (var c = 12; c <= 14; c++) {
         _setCell(sheet, c, 0, TextCellValue(''), style: titleStyle);
       }
 
-      // Summary KPIs (Row 3 & 4, matching user template)
+      // Summary KPIs (Row 3 & 4)
       _setCell(sheet, 0, 2, TextCellValue('Saldo Awal'), style: labelStyle);
       _setCell(sheet, 1, 2, IntCellValue(runningOpeningBalance));
       _setCell(sheet, 3, 2, TextCellValue('Total Pemasukan'), style: labelStyle);
       _setCell(sheet, 4, 2, IntCellValue(monthIncome));
       _setCell(sheet, 5, 2, TextCellValue('Total Pengeluaran'), style: labelStyle);
       _setCell(sheet, 6, 2, IntCellValue(monthExpense));
+      _setCell(sheet, 8, 2, TextCellValue('Total Transfer'), style: labelStyle);
+      _setCell(sheet, 9, 2, IntCellValue(monthTransfer));
 
       _setCell(sheet, 0, 3, TextCellValue('Saldo Akhir'), style: labelStyle);
       _setCell(sheet, 1, 3, IntCellValue(monthClosing));
@@ -279,6 +321,8 @@ class ExcelFinanceService {
       _setCell(sheet, 4, 3, IntCellValue(monthIncome - monthExpense));
       _setCell(sheet, 5, 3, TextCellValue('Transaksi Aktif'), style: labelStyle);
       _setCell(sheet, 6, 3, IntCellValue(monthTxs.length));
+      _setCell(sheet, 8, 3, TextCellValue('Jml Transfer'), style: labelStyle);
+      _setCell(sheet, 9, 3, IntCellValue(monthTransferCount));
 
       // Main Table Header (Row 6 -> index 5)
       const mainHeaders = [
@@ -288,14 +332,16 @@ class ExcelFinanceService {
         'Catatan',
         'Pemasukan',
         'Pengeluaran',
+        'Transfer',
         'Saldo',
         'Dompet',
+        'Dompet Tujuan',
       ];
       for (var c = 0; c < mainHeaders.length; c++) {
         _setCell(sheet, c, 5, TextCellValue(mainHeaders[c]), style: headerStyle);
       }
 
-      // Side-table Breakdown Header (Columns J..M -> indices 9..12)
+      // Side-table Breakdown Header (Columns L..O -> indices 11..14)
       const sideHeaders = [
         'Kategori Pengeluaran',
         'Trx',
@@ -305,7 +351,7 @@ class ExcelFinanceService {
       for (var i = 0; i < sideHeaders.length; i++) {
         _setCell(
           sheet,
-          9 + i,
+          11 + i,
           5,
           TextCellValue(sideHeaders[i]),
           style: headerStyle,
@@ -316,10 +362,10 @@ class ExcelFinanceService {
       for (var i = 0; i < monthTxs.length; i++) {
         final tx = monthTxs[i];
         final r = 6 + i;
-        final walletName = walletById[tx.walletId] ?? 'Cash';
+        final walletName = walletById[tx.walletId] ?? 'BCA';
         final destWalletName = walletById[tx.destinationWalletId];
         final catName = tx.type == TransactionType.transfer
-            ? 'Transfer antar rekening'
+            ? 'Transfer antar dompet'
             : (catById[tx.categoryId] ?? 'Lainnya');
 
         String extraNote = '-';
@@ -344,14 +390,24 @@ class ExcelFinanceService {
         } else if (tx.type == TransactionType.expense) {
           _setCell(sheet, 5, r, IntCellValue(tx.amount));
         } else {
-          // Internal transfer: shown in note & saldo unchanged at total net level
-          _setCell(sheet, 5, r, IntCellValue(0));
+          // Dedicated Transfer column keeps Pengeluaran & Saldo clean
+          _setCell(sheet, 6, r, IntCellValue(tx.amount));
         }
-        _setCell(sheet, 6, r, IntCellValue(runningBalance));
-        _setCell(sheet, 7, r, TextCellValue(walletName));
+        _setCell(sheet, 7, r, IntCellValue(runningBalance));
+        _setCell(sheet, 8, r, TextCellValue(walletName));
+        _setCell(
+          sheet,
+          9,
+          r,
+          TextCellValue(
+            tx.type == TransactionType.transfer
+                ? (destWalletName ?? '-')
+                : '-',
+          ),
+        );
       }
 
-      // Populate Side-table Breakdown
+      // Populate Side-table Breakdown (real expenses only — transfers excluded)
       final sortedMonthCats = monthCatSpend.entries.toList()
         ..sort((a, b) => b.value.compareTo(a.value));
       for (var i = 0; i < sortedMonthCats.length; i++) {
@@ -359,38 +415,38 @@ class ExcelFinanceService {
         final r = 6 + i;
         final count = monthCatCount[entry.key] ?? 0;
         final pct = monthExpense > 0 ? entry.value / monthExpense : 0.0;
-        _setCell(sheet, 9, r, TextCellValue(entry.key));
-        _setCell(sheet, 10, r, IntCellValue(count));
-        _setCell(sheet, 11, r, IntCellValue(entry.value));
-        _setCell(sheet, 12, r, DoubleCellValue(pct));
+        _setCell(sheet, 11, r, TextCellValue(entry.key));
+        _setCell(sheet, 12, r, IntCellValue(count));
+        _setCell(sheet, 13, r, IntCellValue(entry.value));
+        _setCell(sheet, 14, r, DoubleCellValue(pct));
       }
       final totalSideRow = 6 + sortedMonthCats.length;
       final totalMonthExpCount =
           monthCatCount.values.fold<int>(0, (s, v) => s + v);
       _setCell(
         sheet,
-        9,
+        11,
         totalSideRow,
         TextCellValue('Total Pengeluaran'),
         style: totalStyle,
       );
       _setCell(
         sheet,
-        10,
+        12,
         totalSideRow,
         IntCellValue(totalMonthExpCount),
         style: totalStyle,
       );
       _setCell(
         sheet,
-        11,
+        13,
         totalSideRow,
         IntCellValue(monthExpense),
         style: totalStyle,
       );
       _setCell(
         sheet,
-        12,
+        14,
         totalSideRow,
         DoubleCellValue(monthExpense > 0 ? 1.0 : 0.0),
         style: totalStyle,
@@ -399,17 +455,19 @@ class ExcelFinanceService {
       // Column widths
       sheet.setColumnWidth(0, 13);
       sheet.setColumnWidth(1, 28);
-      sheet.setColumnWidth(2, 22);
+      sheet.setColumnWidth(2, 24);
       sheet.setColumnWidth(3, 24);
       sheet.setColumnWidth(4, 14);
       sheet.setColumnWidth(5, 14);
-      sheet.setColumnWidth(6, 15);
-      sheet.setColumnWidth(7, 13);
-      sheet.setColumnWidth(8, 3);
-      sheet.setColumnWidth(9, 24);
-      sheet.setColumnWidth(10, 8);
-      sheet.setColumnWidth(11, 15);
-      sheet.setColumnWidth(12, 11);
+      sheet.setColumnWidth(6, 14);
+      sheet.setColumnWidth(7, 15);
+      sheet.setColumnWidth(8, 13);
+      sheet.setColumnWidth(9, 15);
+      sheet.setColumnWidth(10, 3);
+      sheet.setColumnWidth(11, 24);
+      sheet.setColumnWidth(12, 8);
+      sheet.setColumnWidth(13, 15);
+      sheet.setColumnWidth(14, 11);
 
       periodStats.add(
         _PeriodSummary(
@@ -417,6 +475,7 @@ class ExcelFinanceService {
           openingBalance: runningOpeningBalance,
           totalIncome: monthIncome,
           totalExpense: monthExpense,
+          totalTransfer: monthTransfer,
           closingBalance: monthClosing,
           txCount: monthTxs.length,
         ),
@@ -430,11 +489,15 @@ class ExcelFinanceService {
         periodStats.fold<int>(0, (s, p) => s + p.totalIncome);
     final totalExpense =
         periodStats.fold<int>(0, (s, p) => s + p.totalExpense);
+    final totalTransfer =
+        periodStats.fold<int>(0, (s, p) => s + p.totalTransfer);
     final totalNet = totalIncome - totalExpense;
     final totalTx = sorted.length;
     final totalExpCount = globalCatCount.values.fold<int>(0, (s, v) => s + v);
     final totalIncCount =
         sorted.where((t) => t.type == TransactionType.income).length;
+    final totalTrfCount =
+        sorted.where((t) => t.type == TransactionType.transfer).length;
 
     final sortedGlobalCats = globalCatSpend.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -482,32 +545,35 @@ class ExcelFinanceService {
       _setCell(dash, c, 1, TextCellValue(''), style: subtitleStyle);
     }
 
-    // KPI Row (Rows 4-7 -> indices 3-6)
+    // KPI Row (Rows 4-6 -> indices 3-5)
     _setCell(dash, 1, 3, TextCellValue('TOTAL PEMASUKAN'), style: headerStyle);
     _setCell(dash, 2, 3, TextCellValue('TOTAL PENGELUARAN'), style: headerStyle);
-    _setCell(dash, 3, 3, TextCellValue('SALDO AKHIR / NET'), style: headerStyle);
-    _setCell(dash, 4, 3, TextCellValue('KATEGORI TERBESAR'), style: headerStyle);
-    _setCell(dash, 5, 3, TextCellValue('RATA-RATA / HARI'), style: headerStyle);
-    _setCell(dash, 6, 3, TextCellValue('RATA-RATA / TRX'), style: headerStyle);
+    _setCell(dash, 3, 3, TextCellValue('TOTAL TRANSFER'), style: headerStyle);
+    _setCell(dash, 4, 3, TextCellValue('SALDO AKHIR / NET'), style: headerStyle);
+    _setCell(dash, 5, 3, TextCellValue('KATEGORI TERBESAR'), style: headerStyle);
+    _setCell(dash, 6, 3, TextCellValue('RATA-RATA / HARI'), style: headerStyle);
+    _setCell(dash, 7, 3, TextCellValue('RATA-RATA / TRX'), style: headerStyle);
 
     _setCell(dash, 1, 4, IntCellValue(totalIncome), style: totalStyle);
     _setCell(dash, 2, 4, IntCellValue(totalExpense), style: totalStyle);
-    _setCell(dash, 3, 4, IntCellValue(totalNet), style: totalStyle);
-    _setCell(dash, 4, 4, TextCellValue(topCat), style: totalStyle);
-    _setCell(dash, 5, 4, DoubleCellValue(avgPerDay), style: totalStyle);
-    _setCell(dash, 6, 4, DoubleCellValue(avgPerTx), style: totalStyle);
+    _setCell(dash, 3, 4, IntCellValue(totalTransfer), style: totalStyle);
+    _setCell(dash, 4, 4, IntCellValue(totalNet), style: totalStyle);
+    _setCell(dash, 5, 4, TextCellValue(topCat), style: totalStyle);
+    _setCell(dash, 6, 4, DoubleCellValue(avgPerDay), style: totalStyle);
+    _setCell(dash, 7, 4, DoubleCellValue(avgPerTx), style: totalStyle);
 
     _setCell(dash, 1, 5, TextCellValue('$totalIncCount transaksi'));
     _setCell(dash, 2, 5, TextCellValue('$totalExpCount transaksi'));
+    _setCell(dash, 3, 5, TextCellValue('$totalTrfCount pindah dompet'));
     _setCell(
       dash,
-      3,
+      4,
       5,
       DoubleCellValue(totalIncome > 0 ? totalNet / totalIncome : 0.0),
     );
-    _setCell(dash, 4, 5, IntCellValue(topCatSpend));
-    _setCell(dash, 5, 5, TextCellValue('${activeDays.length} hari aktif'));
-    _setCell(dash, 6, 5, TextCellValue('$totalTx total baris'));
+    _setCell(dash, 5, 5, IntCellValue(topCatSpend));
+    _setCell(dash, 6, 5, TextCellValue('${activeDays.length} hari aktif'));
+    _setCell(dash, 7, 5, TextCellValue('$totalTx total baris'));
 
     // Period Comparison Table
     var row = 8;
@@ -575,6 +641,11 @@ class ExcelFinanceService {
       IntCellValue(lastP.totalExpense - firstP.totalExpense),
     );
     writeMetricRow(
+      'Total Transfer (Pindah Dompet)',
+      (p) => IntCellValue(p.totalTransfer),
+      IntCellValue(lastP.totalTransfer - firstP.totalTransfer),
+    );
+    writeMetricRow(
       'Saldo Akhir',
       (p) => IntCellValue(p.closingBalance),
       IntCellValue(lastP.closingBalance - firstP.closingBalance),
@@ -593,6 +664,61 @@ class ExcelFinanceService {
       (p) => IntCellValue(p.txCount),
       IntCellValue(lastP.txCount - firstP.txCount),
     );
+
+    // Wallet Balance Breakdown Table (shows funds moved from bank -> cash/ewallet/other banks)
+    if (walletStats.isNotEmpty) {
+      row += 2;
+      _setCell(
+        dash,
+        1,
+        row,
+        TextCellValue('RINGKASAN SALDO PER DOMPET'),
+        style: sectionStyle,
+      );
+      row++;
+
+      const walletHeaders = [
+        'Dompet',
+        'Pemasukan',
+        'Pengeluaran',
+        'Transfer Masuk',
+        'Transfer Keluar',
+        'Saldo Akhir',
+      ];
+      for (var i = 0; i < walletHeaders.length; i++) {
+        _setCell(dash, 1 + i, row, TextCellValue(walletHeaders[i]), style: headerStyle);
+      }
+      row++;
+
+      final sortedWallets = walletStats.values.toList()
+        ..sort((a, b) => b.endingBalance.compareTo(a.endingBalance));
+      var sumWIncome = 0;
+      var sumWExpense = 0;
+      var sumWTrfIn = 0;
+      var sumWTrfOut = 0;
+      var sumWBalance = 0;
+      for (final wf in sortedWallets) {
+        sumWIncome += wf.income;
+        sumWExpense += wf.expense;
+        sumWTrfIn += wf.transferIn;
+        sumWTrfOut += wf.transferOut;
+        sumWBalance += wf.endingBalance;
+        _setCell(dash, 1, row, TextCellValue(wf.name), style: labelStyle);
+        _setCell(dash, 2, row, IntCellValue(wf.income));
+        _setCell(dash, 3, row, IntCellValue(wf.expense));
+        _setCell(dash, 4, row, IntCellValue(wf.transferIn));
+        _setCell(dash, 5, row, IntCellValue(wf.transferOut));
+        _setCell(dash, 6, row, IntCellValue(wf.endingBalance));
+        row++;
+      }
+      _setCell(dash, 1, row, TextCellValue('TOTAL SEMUA DOMPET'), style: totalStyle);
+      _setCell(dash, 2, row, IntCellValue(sumWIncome), style: totalStyle);
+      _setCell(dash, 3, row, IntCellValue(sumWExpense), style: totalStyle);
+      _setCell(dash, 4, row, IntCellValue(sumWTrfIn), style: totalStyle);
+      _setCell(dash, 5, row, IntCellValue(sumWTrfOut), style: totalStyle);
+      _setCell(dash, 6, row, IntCellValue(sumWBalance), style: totalStyle);
+      row++;
+    }
 
     // Global Expense Breakdown Table
     row += 2;
@@ -646,13 +772,13 @@ class ExcelFinanceService {
     _setCell(dash, 6, row, DoubleCellValue(avgPerTx), style: totalStyle);
 
     dash.setColumnWidth(0, 3);
-    dash.setColumnWidth(1, 24);
-    dash.setColumnWidth(2, 26);
+    dash.setColumnWidth(1, 28);
+    dash.setColumnWidth(2, 24);
     dash.setColumnWidth(3, 18);
-    dash.setColumnWidth(4, 22);
-    dash.setColumnWidth(5, 18);
+    dash.setColumnWidth(4, 20);
+    dash.setColumnWidth(5, 22);
     dash.setColumnWidth(6, 18);
-    dash.setColumnWidth(7, 26);
+    dash.setColumnWidth(7, 24);
 
     final encoded = excel.encode();
     if (encoded == null) {
@@ -851,16 +977,19 @@ class ExcelFinanceService {
       final catText = _cellAsString(_cellAt(line, activeCols.categoryCol));
       final noteText = _cellAsString(_cellAt(line, activeCols.noteCol));
       final walletText = _cellAsString(_cellAt(line, activeCols.walletCol));
+      final destWalletText =
+          _cellAsString(_cellAt(line, activeCols.destinationWalletCol));
       final incomeAmt = _parseAmount(_cellAt(line, activeCols.incomeCol));
       final expenseAmt = _parseAmount(_cellAt(line, activeCols.expenseCol));
+      final transferAmt = _parseAmount(_cellAt(line, activeCols.transferCol));
 
       final parsedDate = _parseDate(dateCell);
       if (parsedDate != null) {
         lastDate = parsedDate;
       }
 
-      // Skip blank/placeholder rows with no income and no expense
-      if (incomeAmt <= 0 && expenseAmt <= 0) {
+      // Skip blank/placeholder rows with no income, expense, or transfer
+      if (incomeAmt <= 0 && expenseAmt <= 0 && transferAmt <= 0) {
         if (parsedDate != null || nameText.isNotEmpty) {
           skipped++;
         }
@@ -875,7 +1004,12 @@ class ExcelFinanceService {
 
       final cleanCat =
           (catText.isEmpty || catText == '-') ? null : catText;
-      final cleanWallet = walletText.isEmpty ? null : walletText;
+      final cleanWallet =
+          (walletText.isEmpty || walletText == '-') ? null : walletText;
+      final cleanDestWallet =
+          (destWalletText.isEmpty || destWalletText == '-')
+              ? null
+              : destWalletText;
       final cleanExtra =
           (noteText.isEmpty || noteText == '-') ? null : noteText;
 
@@ -898,16 +1032,57 @@ class ExcelFinanceService {
         );
       }
 
-      if (expenseAmt > 0) {
+      if (transferAmt > 0) {
+        final destWallet = cleanDestWallet ??
+            inferDestinationWallet(
+              rawCategory: cleanCat,
+              name: nameText,
+              extraNote: cleanExtra,
+            );
         rows.add(
           ImportedTransactionRow(
             date: effectiveDate,
-            type: TransactionType.expense,
-            amount: expenseAmt,
-            name: nameText.isNotEmpty ? nameText : 'Pengeluaran',
+            type: TransactionType.transfer,
+            amount: transferAmt,
+            name: nameText.isNotEmpty ? nameText : 'Transfer antar-dompet',
             rawCategory: cleanCat,
             extraNote: cleanExtra,
             walletName: cleanWallet,
+            destinationWalletName: destWallet,
+            sourceSheet: currentSection,
+          ),
+        );
+      }
+
+      if (expenseAmt > 0) {
+        final isTransfer = cleanDestWallet != null ||
+            isInternalTransferRow(
+              rawCategory: cleanCat,
+              name: nameText,
+              extraNote: cleanExtra,
+            );
+        final destWallet = isTransfer
+            ? (cleanDestWallet ??
+                inferDestinationWallet(
+                  rawCategory: cleanCat,
+                  name: nameText,
+                  extraNote: cleanExtra,
+                ))
+            : null;
+        rows.add(
+          ImportedTransactionRow(
+            date: effectiveDate,
+            type: isTransfer
+                ? TransactionType.transfer
+                : TransactionType.expense,
+            amount: expenseAmt,
+            name: nameText.isNotEmpty
+                ? nameText
+                : (isTransfer ? 'Transfer antar-dompet' : 'Pengeluaran'),
+            rawCategory: cleanCat,
+            extraNote: cleanExtra,
+            walletName: cleanWallet,
+            destinationWalletName: destWallet,
             sourceSheet: currentSection,
           ),
         );
@@ -915,6 +1090,110 @@ class ExcelFinanceService {
     }
 
     return (rows: rows, sectionNames: sectionNames, skipped: skipped);
+  }
+
+  /// Detects rows that represent moving money between the user's own wallets
+  /// (e.g. "Transfer antar rekening", "Transfer antar dompet", "Top-up e-wallet",
+  /// "Tarik tunai") rather than real spending.
+  static bool isInternalTransferRow({
+    required String? rawCategory,
+    required String name,
+    String? extraNote,
+  }) {
+    final cat = (rawCategory ?? '').trim().toLowerCase();
+    final lowerName = name.trim().toLowerCase();
+    final note = (extraNote ?? '').trim().toLowerCase();
+
+    if (cat.contains('transfer antar rekening') ||
+        cat.contains('transfer antar dompet') ||
+        cat.contains('transfer antar-dompet') ||
+        cat.contains('transfer internal') ||
+        cat.contains('top-up e-wallet') ||
+        cat.contains('topup e-wallet') ||
+        cat.contains('top up e-wallet') ||
+        cat.contains('tarik tunai') ||
+        cat.contains('setor tunai') ||
+        cat.contains('pindah saldo') ||
+        cat.contains('pindah dompet')) {
+      return true;
+    }
+
+    if ((note.contains('→') || note.contains('->')) &&
+        cat.contains('transfer')) {
+      return true;
+    }
+
+    // Fallback for uncategorized ('-' or 'lain lain') wallet movement entries
+    final isGenericCat =
+        cat.isEmpty || cat == '-' || cat == 'lain lain' || cat == 'lainnya';
+    if (isGenericCat) {
+      if (RegExp(r'\b(tarik\s*tunai|ambil\s*tunai|setor\s*tunai)\b')
+          .hasMatch(lowerName)) {
+        return true;
+      }
+      if (RegExp(
+        r'^(?:top\s*up|topup|isi|transfer\s*ke|pindah\s*ke)\s+(?:cash|tunai|dana|gopay|go\s*pay|ovo|shopeepay|linkaja|seabank|bca|mandiri|bri|bni|bsi|jago|blu)\b',
+      ).hasMatch(lowerName)) {
+        return true;
+      }
+      if (const {
+        'dana',
+        'gopay',
+        'go pay',
+        'ovo',
+        'shopeepay',
+        'linkaja',
+        'seabank',
+        'cash',
+      }.contains(lowerName)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  static String? inferDestinationWallet({
+    required String? rawCategory,
+    required String name,
+    String? extraNote,
+  }) {
+    // Check FinLog export format "Source → Destination" or "Source -> Destination"
+    final extra = (extraNote ?? '').trim();
+    if (extra.contains('→')) {
+      final parts = extra.split('→');
+      if (parts.length >= 2 && parts[1].trim().isNotEmpty) {
+        return parts[1].trim();
+      }
+    } else if (extra.contains('->')) {
+      final parts = extra.split('->');
+      if (parts.length >= 2 && parts[1].trim().isNotEmpty) {
+        return parts[1].trim();
+      }
+    }
+
+    final combined = '${rawCategory ?? ''} $name $extra'.toLowerCase();
+    if (combined.contains('tarik tunai') ||
+        combined.contains('ambil tunai') ||
+        RegExp(r'\bcash\b').hasMatch(combined)) {
+      return 'Cash';
+    }
+    if (combined.contains('seabank')) return 'SeaBank';
+    if (combined.contains('gopay') || combined.contains('go pay')) {
+      return 'GoPay';
+    }
+    if (RegExp(r'\bdana\b').hasMatch(combined)) return 'DANA';
+    if (RegExp(r'\bovo\b').hasMatch(combined)) return 'OVO';
+    if (combined.contains('shopeepay')) return 'ShopeePay';
+    if (combined.contains('linkaja')) return 'LinkAja';
+    if (combined.contains('jago')) return 'Jago';
+    if (RegExp(r'\bblu\b').hasMatch(combined)) return 'blu';
+    if (combined.contains('mandiri')) return 'Mandiri';
+    if (RegExp(r'\bbri\b').hasMatch(combined)) return 'BRI';
+    if (RegExp(r'\bbni\b').hasMatch(combined)) return 'BNI';
+    if (RegExp(r'\bbsi\b').hasMatch(combined)) return 'BSI';
+    if (RegExp(r'\bbca\b').hasMatch(combined)) return 'BCA';
+    return null;
   }
 
   String? _extractBannerSectionName(List<CellValue?> line) {
@@ -935,13 +1214,20 @@ class ExcelFinanceService {
     var noteCol = -1;
     var incomeCol = -1;
     var expenseCol = -1;
+    var transferCol = -1;
     var walletCol = -1;
+    var destinationWalletCol = -1;
 
-    // Limit scan to first 10 columns so side-tables ("Kategori Pengeluaran") don't collide
-    final limit = row.length < 10 ? row.length : 10;
+    // Scan main ledger columns and stop before side-tables ("Kategori Pengeluaran")
+    final limit = row.length < 12 ? row.length : 12;
     for (var c = 0; c < limit; c++) {
       final h = _cellAsString(row[c]).toLowerCase();
       if (h.isEmpty) continue;
+      if (h == 'kategori pengeluaran' ||
+          h == 'total spend' ||
+          h == '% porsi') {
+        break;
+      }
 
       if (dateCol == -1 && (h == 'tanggal' || h == 'date' || h == 'tgl')) {
         dateCol = c;
@@ -972,13 +1258,35 @@ class ExcelFinanceService {
               h == 'debit' ||
               h == 'spend')) {
         expenseCol = c;
+      } else if (transferCol == -1 &&
+          (h == 'transfer' ||
+              h == 'mutasi' ||
+              h == 'pindah saldo' ||
+              h == 'pindah dompet')) {
+        transferCol = c;
+      } else if (destinationWalletCol == -1 &&
+          (h == 'dompet tujuan' ||
+              h == 'tujuan' ||
+              h == 'ke dompet' ||
+              h == 'rekening tujuan' ||
+              h == 'destination' ||
+              h == 'destination wallet' ||
+              h == 'to wallet')) {
+        destinationWalletCol = c;
       } else if (walletCol == -1 &&
-          (h == 'dompet' || h == 'wallet' || h == 'rekening' || h == 'akun')) {
+          (h == 'dompet' ||
+              h == 'dompet asal' ||
+              h == 'wallet' ||
+              h == 'source wallet' ||
+              h == 'rekening' ||
+              h == 'rekening asal' ||
+              h == 'akun')) {
         walletCol = c;
       }
     }
 
-    if (dateCol != -1 && (incomeCol != -1 || expenseCol != -1)) {
+    if (dateCol != -1 &&
+        (incomeCol != -1 || expenseCol != -1 || transferCol != -1)) {
       return _ColumnMap(
         dateCol: dateCol,
         nameCol: nameCol,
@@ -986,7 +1294,9 @@ class ExcelFinanceService {
         noteCol: noteCol,
         incomeCol: incomeCol,
         expenseCol: expenseCol,
+        transferCol: transferCol,
         walletCol: walletCol,
+        destinationWalletCol: destinationWalletCol,
       );
     }
     return null;
@@ -1200,6 +1510,7 @@ class _PeriodSummary {
     required this.openingBalance,
     required this.totalIncome,
     required this.totalExpense,
+    required this.totalTransfer,
     required this.closingBalance,
     required this.txCount,
   });
@@ -1208,6 +1519,19 @@ class _PeriodSummary {
   final int openingBalance;
   final int totalIncome;
   final int totalExpense;
+  final int totalTransfer;
   final int closingBalance;
   final int txCount;
+}
+
+class _WalletFlowSummary {
+  _WalletFlowSummary(this.name);
+
+  final String name;
+  int income = 0;
+  int expense = 0;
+  int transferIn = 0;
+  int transferOut = 0;
+
+  int get endingBalance => income - expense + transferIn - transferOut;
 }

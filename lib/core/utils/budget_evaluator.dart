@@ -115,10 +115,18 @@ class BudgetEvaluator {
         lower.contains('pendidikan');
   }
 
-  static bool _isFixedObligation(String categoryName) {
+  static bool isFixedObligationCategory(String categoryName) {
     final lower = categoryName.trim().toLowerCase();
-    return _fixedObligationNames.contains(lower) || lower.contains('tagihan');
+    return _fixedObligationNames.contains(lower) ||
+        lower.contains('tagihan') ||
+        lower.contains('keluarga') ||
+        lower.contains('internet') ||
+        lower.contains('utang') ||
+        lower.contains('cicilan');
   }
+
+  static bool _isFixedObligation(String categoryName) =>
+      isFixedObligationCategory(categoryName);
 
   static bool _isFoodAndDrink(String categoryName) {
     final lower = categoryName.trim().toLowerCase();

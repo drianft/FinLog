@@ -44,6 +44,7 @@ abstract class FinanceRepository {
     List<TransactionModel> items,
   );
   Future<void> updateTransaction(TransactionModel updated);
+  Future<void> updateTransactions(List<TransactionModel> items);
   Future<TransactionModel?> deleteTransaction(int id);
   Future<void> deleteTransactions(List<int> ids);
 

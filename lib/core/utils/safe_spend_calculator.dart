@@ -85,10 +85,18 @@ class SafeSpendCalculator {
 
   /// Calculates "Aman Jajan Hari Ini" based on monthly budget settings,
   /// total monthly spending, and today's spending.
+  ///
+  /// When [fixedBillsSpentThisMonth] / [fixedBillsSpentToday] are supplied,
+  /// spending on fixed-bill categories up to [BudgetSettings.fixedBills] is
+  /// treated as already reserved (preventing double-counting against the
+  /// spendable monthly pool). Any overspend beyond [BudgetSettings.fixedBills]
+  /// still reduces the spendable pool.
   static SafeSpendSnapshot calculate({
     required BudgetSettings settings,
     required int spentThisMonth,
     required int spentToday,
+    int fixedBillsSpentThisMonth = 0,
+    int fixedBillsSpentToday = 0,
     DateTime? now,
   }) {
     final current = now ?? DateTime.now();
@@ -96,19 +104,40 @@ class SafeSpendCalculator {
     final daysRemaining = (daysInMonth - current.day + 1).clamp(1, daysInMonth);
 
     final pool = settings.spendableMonthlyPool;
-    final spentBeforeToday = (spentThisMonth - spentToday).clamp(0, spentThisMonth);
+
+    // Avoid double-counting fixed bills already deducted from spendableMonthlyPool
+    final clampedFixedMonth = fixedBillsSpentThisMonth.clamp(0, spentThisMonth);
+    final clampedFixedToday =
+        fixedBillsSpentToday.clamp(0, clampedFixedMonth).clamp(0, spentToday);
+    final fixedBeforeToday =
+        (clampedFixedMonth - clampedFixedToday).clamp(0, clampedFixedMonth);
+
+    final coveredFixedMonth = clampedFixedMonth.clamp(0, settings.fixedBills);
+    final remainingFixedAllowanceToday =
+        (settings.fixedBills - fixedBeforeToday).clamp(0, settings.fixedBills);
+    final coveredFixedToday =
+        clampedFixedToday.clamp(0, remainingFixedAllowanceToday);
+
+    final effectiveSpentMonth =
+        (spentThisMonth - coveredFixedMonth).clamp(0, spentThisMonth);
+    final effectiveSpentToday =
+        (spentToday - coveredFixedToday).clamp(0, spentToday);
+
+    final spentBeforeToday =
+        (effectiveSpentMonth - effectiveSpentToday).clamp(0, effectiveSpentMonth);
     final remainingAtStartOfToday = pool - spentBeforeToday;
     final dailyAllowance = remainingAtStartOfToday <= 0
         ? 0
         : (remainingAtStartOfToday / daysRemaining).floor();
 
-    final safeToday = dailyAllowance - spentToday;
-    final remainingMonth = pool - spentThisMonth;
+    final safeToday = dailyAllowance - effectiveSpentToday;
+    final remainingMonth = pool - effectiveSpentMonth;
 
     final SafeSpendStatus status;
     if (safeToday < 0 || remainingMonth < 0) {
       status = SafeSpendStatus.melebihi;
-    } else if (dailyAllowance > 0 && safeToday <= (dailyAllowance * 0.25).round()) {
+    } else if (dailyAllowance > 0 &&
+        safeToday <= (dailyAllowance * 0.25).round()) {
       status = SafeSpendStatus.waspada;
     } else {
       status = SafeSpendStatus.aman;
@@ -116,8 +145,8 @@ class SafeSpendCalculator {
 
     return SafeSpendSnapshot(
       spendableMonthlyPool: pool,
-      spentThisMonth: spentThisMonth,
-      spentToday: spentToday,
+      spentThisMonth: effectiveSpentMonth,
+      spentToday: effectiveSpentToday,
       remainingMonth: remainingMonth,
       daysRemainingInMonth: daysRemaining,
       dailyAllowance: dailyAllowance,

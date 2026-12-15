@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:finlog/core/models/transaction_model.dart';
+import 'package:finlog/core/models/wallet.dart';
 import 'package:finlog/core/theme/app_theme.dart';
 import 'package:finlog/core/utils/currency_formatter.dart';
 import 'package:finlog/features/transactions/providers/finance_providers.dart';
@@ -191,9 +192,17 @@ Future<void> handleExcelImport(
     if (result == null || !context.mounted) return;
     HapticFeedback.mediumImpact();
 
-    final catNote = result.createdCategoriesCount > 0
-        ? ' • ${result.createdCategoriesCount} kategori baru dibuat'
-        : '';
+    final extras = <String>[];
+    if (result.transferCount > 0) {
+      extras.add('${result.transferCount} transfer antar-dompet');
+    }
+    if (result.createdWalletsCount > 0) {
+      extras.add('${result.createdWalletsCount} dompet baru');
+    }
+    if (result.createdCategoriesCount > 0) {
+      extras.add('${result.createdCategoriesCount} kategori baru');
+    }
+    final extraNote = extras.isNotEmpty ? ' • ${extras.join(', ')}' : '';
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -202,7 +211,7 @@ Future<void> handleExcelImport(
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 5),
           content: Text(
-            'Berhasil mengimpor ${result.importedCount} transaksi$catNote',
+            'Berhasil mengimpor ${result.importedCount} transaksi$extraNote',
           ),
           action: SnackBarAction(
             label: 'Urungkan',
@@ -382,17 +391,49 @@ class _ImportPreviewSheet extends ConsumerStatefulWidget {
 class _ImportPreviewSheetState extends ConsumerState<_ImportPreviewSheet> {
   late int _selectedWalletId;
   ImportCategoryMode _categoryMode = ImportCategoryMode.preserveExcel;
+  bool _treatTransfersAsTransfer = true;
   bool _isImporting = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    final defaultWallet = widget.finance.wallets
-            .where((w) => w.isDefault)
-            .firstOrNull ??
-        widget.finance.wallets.first;
-    _selectedWalletId = defaultWallet.id!;
+    _selectedWalletId = _pickInitialSourceWallet().id!;
+  }
+
+  Wallet _pickInitialSourceWallet() {
+    final wallets = widget.finance.wallets;
+
+    // 1. If rows explicitly mention a wallet (e.g. "BCA"), match it first
+    final namedWalletCounts = <String, int>{};
+    for (final row in widget.preview.rows) {
+      final name = row.walletName?.trim();
+      if (name != null && name.isNotEmpty) {
+        final key = name.toLowerCase();
+        namedWalletCounts[key] = (namedWalletCounts[key] ?? 0) + 1;
+      }
+    }
+    if (namedWalletCounts.isNotEmpty) {
+      final topName = (namedWalletCounts.entries.toList()
+            ..sort((a, b) => b.value.compareTo(a.value)))
+          .first
+          .key;
+      final matched = wallets
+          .where((w) => w.name.toLowerCase() == topName)
+          .firstOrNull;
+      if (matched != null) return matched;
+    }
+
+    // 2. When importing statements with transfers (e.g. Tarik Tunai -> Cash,
+    //    Top-Up DANA/GoPay, Isi SeaBank), default source should be a Bank wallet
+    if (widget.preview.transferCount > 0) {
+      final bankWallet =
+          wallets.where((w) => w.type == WalletType.bank).firstOrNull;
+      if (bankWallet != null) return bankWallet;
+    }
+
+    // 3. Fallback to user's default wallet
+    return wallets.where((w) => w.isDefault).firstOrNull ?? wallets.first;
   }
 
   Future<void> _confirmImport() async {
@@ -407,6 +448,7 @@ class _ImportPreviewSheetState extends ConsumerState<_ImportPreviewSheet> {
             rows: widget.preview.rows,
             defaultWalletId: _selectedWalletId,
             categoryMode: _categoryMode,
+            treatDetectedTransfersAsTransfer: _treatTransfersAsTransfer,
           );
       if (!mounted) return;
       Navigator.of(context).pop(result);
@@ -423,6 +465,13 @@ class _ImportPreviewSheetState extends ConsumerState<_ImportPreviewSheet> {
   Widget build(BuildContext context) {
     final p = widget.preview;
     final sampleRows = p.rows.take(5).toList();
+    final shownExpense = _treatTransfersAsTransfer
+        ? p.totalExpense
+        : p.totalExpense + p.totalTransfer;
+    final shownExpenseCount = _treatTransfersAsTransfer
+        ? p.expenseCount
+        : p.expenseCount + p.transferCount;
+    final shownNet = p.totalIncome - shownExpense;
 
     return SafeArea(
       child: Padding(
@@ -472,15 +521,49 @@ class _ImportPreviewSheetState extends ConsumerState<_ImportPreviewSheet> {
                         ),
                         Expanded(
                           child: _PreviewMetric(
-                            label: 'Pengeluaran (${p.expenseCount})',
+                            label: 'Pengeluaran ($shownExpenseCount)',
                             value: CurrencyFormatter.formatRupiah(
-                              -p.totalExpense,
+                              -shownExpense,
                             ),
                             color: AppTheme.expenseRed,
                           ),
                         ),
                       ],
                     ),
+                    if (p.transferCount > 0 && _treatTransfersAsTransfer) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.transferBlue.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.swap_horiz_rounded,
+                              size: 15,
+                              color: AppTheme.transferBlue,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '${p.transferCount} pindah dompet (${CurrencyFormatter.formatRupiah(p.totalTransfer)}) dicatat sebagai Transfer',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.transferBlue,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const Divider(height: 18),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -493,11 +576,11 @@ class _ImportPreviewSheetState extends ConsumerState<_ImportPreviewSheet> {
                           ),
                         ),
                         Text(
-                          'Net ${CurrencyFormatter.formatRupiah(p.netAmount, showPlusSign: true)}',
+                          'Net ${CurrencyFormatter.formatRupiah(shownNet, showPlusSign: true)}',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
-                            color: p.netAmount >= 0
+                            color: shownNet >= 0
                                 ? AppTheme.incomeGreen
                                 : AppTheme.expenseRed,
                           ),
@@ -507,10 +590,34 @@ class _ImportPreviewSheetState extends ConsumerState<_ImportPreviewSheet> {
                   ],
                 ),
               ),
+              if (p.transferCount > 0) ...[
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text(
+                    'Catat pindah dompet sebagai Transfer',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    'Tarik tunai, Top-up e-wallet, dan Transfer antar rekening tidak mengurangi jatah Aman Jajan.',
+                    style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                  ),
+                  value: _treatTransfersAsTransfer,
+                  onChanged: _isImporting
+                      ? null
+                      : (v) => setState(() => _treatTransfersAsTransfer = v),
+                ),
+              ],
               const SizedBox(height: 14),
               const Text(
-                'Dompet Tujuan Default',
+                'Dompet Utama / Asal Default',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Dipakai untuk baris tanpa kolom Dompet; transfer otomatis memindahkan dana dari dompet ini ke dompet tujuan (Cash, SeaBank, DANA, GoPay, dll).',
+                style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
               ),
               const SizedBox(height: 6),
               Wrap(
@@ -563,12 +670,38 @@ class _ImportPreviewSheetState extends ConsumerState<_ImportPreviewSheet> {
                 ),
                 child: Column(
                   children: sampleRows.map((row) {
-                    final catLabel = ExcelFinanceService.resolveCategoryName(
-                      rawCategory: row.rawCategory,
-                      type: row.type,
-                      mode: _categoryMode,
-                    );
+                    final isTransfer =
+                        row.isTransfer && _treatTransfersAsTransfer;
                     final isInc = row.type == TransactionType.income;
+                    final selectedWalletName = widget.finance.wallets
+                        .firstWhere(
+                          (w) => w.id == _selectedWalletId,
+                          orElse: () => widget.finance.wallets.first,
+                        )
+                        .name;
+                    final sourceLabel = row.walletName ?? selectedWalletName;
+                    final catLabel = isTransfer
+                        ? (row.destinationWalletName != null
+                            ? 'Transfer: $sourceLabel → ${row.destinationWalletName}'
+                            : 'Transfer antar-dompet')
+                        : ExcelFinanceService.resolveCategoryName(
+                            rawCategory: row.rawCategory,
+                            type: isTransfer
+                                ? TransactionType.transfer
+                                : (isInc
+                                    ? TransactionType.income
+                                    : TransactionType.expense),
+                            mode: _categoryMode,
+                          );
+                    final amountColor = isTransfer
+                        ? AppTheme.transferBlue
+                        : (isInc ? AppTheme.incomeGreen : AppTheme.expenseRed);
+                    final amountText = isTransfer
+                        ? CurrencyFormatter.formatRupiah(row.amount)
+                        : CurrencyFormatter.formatRupiah(
+                            isInc ? row.amount : -row.amount,
+                            showPlusSign: isInc,
+                          );
                     return ListTile(
                       dense: true,
                       visualDensity: VisualDensity.compact,
@@ -586,16 +719,11 @@ class _ImportPreviewSheetState extends ConsumerState<_ImportPreviewSheet> {
                         style: const TextStyle(fontSize: 11),
                       ),
                       trailing: Text(
-                        CurrencyFormatter.formatRupiah(
-                          isInc ? row.amount : -row.amount,
-                          showPlusSign: isInc,
-                        ),
+                        amountText,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: isInc
-                              ? AppTheme.incomeGreen
-                              : AppTheme.expenseRed,
+                          color: amountColor,
                         ),
                       ),
                     );

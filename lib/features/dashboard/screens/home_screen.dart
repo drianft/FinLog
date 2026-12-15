@@ -12,6 +12,7 @@ import 'package:finlog/features/insights/widgets/qa_bubble_card.dart';
 import 'package:finlog/features/parser/models/parse_models.dart';
 import 'package:finlog/features/transactions/providers/finance_providers.dart';
 import 'package:finlog/features/transactions/widgets/chat_input_bar.dart';
+import 'package:finlog/features/transactions/widgets/edit_confirm_card.dart';
 import 'package:finlog/features/transactions/widgets/transaction_confirm_card.dart';
 import 'package:finlog/features/transactions/widgets/transaction_history_section.dart';
 import 'package:finlog/features/wallets/widgets/wallet_carousel.dart';
@@ -172,6 +173,8 @@ class HomeScreen extends ConsumerWidget {
                             .clearAll(),
                         onDeleteTransaction: (tx) =>
                             _handleDeleteTransaction(context, ref, tx),
+                        onEditTransaction: (updated) =>
+                            _handleEditTransaction(context, ref, updated),
                       ),
                     ],
                   ),
@@ -217,6 +220,20 @@ class HomeScreen extends ConsumerWidget {
                   answer: chat.qaMessages.first,
                   onDismiss: () =>
                       ref.read(chatControllerProvider.notifier).dismissQaAt(0),
+                ),
+              if (chat.hasPendingEdit)
+                EditConfirmCard(
+                  command: chat.pendingEditCommand!,
+                  source: chat.pendingEditSource ?? ParseSource.localRegex,
+                  finance: finance,
+                  isApplying: chat.isApplyingEdit,
+                  onUpdateCommand: (updated) => ref
+                      .read(chatControllerProvider.notifier)
+                      .updatePendingEdit(updated),
+                  onCancel: () => ref
+                      .read(chatControllerProvider.notifier)
+                      .clearPendingEdit(),
+                  onConfirmApply: () => _handleConfirmEdit(context, ref, chat),
                 ),
               if (chat.hasPendingDrafts)
                 TransactionConfirmCard(
@@ -402,6 +419,109 @@ class HomeScreen extends ConsumerWidget {
       );
   }
 
+  Future<void> _handleConfirmEdit(
+    BuildContext context,
+    WidgetRef ref,
+    ChatState chat,
+  ) async {
+    final command = chat.pendingEditCommand;
+    if (command == null || chat.isApplyingEdit) return;
+
+    ref.read(chatControllerProvider.notifier).setApplyingEdit(true);
+    HapticFeedback.mediumImpact();
+
+    try {
+      final result = await ref
+          .read(financeControllerProvider.notifier)
+          .executeBulkEdit(command);
+      ref.read(chatControllerProvider.notifier).clearPendingEdit();
+
+      if (!context.mounted) return;
+      if (result.affectedCount == 0) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              behavior: SnackBarBehavior.floating,
+              margin: EdgeInsets.fromLTRB(12, 0, 12, 112),
+              duration: Duration(seconds: 2),
+              persist: false,
+              dismissDirection: DismissDirection.horizontal,
+              content: Text('Tidak ada transaksi yang perlu diubah.'),
+            ),
+          );
+        return;
+      }
+
+      final verb = result.action == EditActionType.delete ? 'dihapus' : 'diubah';
+      final learnedSuffix = result.learnedRule != null
+          ? ' • Diingat: ${result.learnedRule}'
+          : '';
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 112),
+            duration: const Duration(seconds: 4),
+            persist: false,
+            dismissDirection: DismissDirection.horizontal,
+            content: Text(
+              '${result.affectedCount} transaksi berhasil $verb$learnedSuffix',
+            ),
+            action: SnackBarAction(
+              label: 'Urungkan',
+              onPressed: () {
+                ref
+                    .read(financeControllerProvider.notifier)
+                    .undoBulkEdit(result);
+              },
+            ),
+          ),
+        );
+    } catch (_) {
+      ref.read(chatControllerProvider.notifier).setApplyingEdit(false);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: EdgeInsets.fromLTRB(12, 0, 12, 112),
+            duration: Duration(seconds: 3),
+            persist: false,
+            dismissDirection: DismissDirection.horizontal,
+            content: Text('Gagal menerapkan perubahan. Coba lagi.'),
+          ),
+        );
+    }
+  }
+
+  Future<void> _handleEditTransaction(
+    BuildContext context,
+    WidgetRef ref,
+    TransactionModel updated,
+  ) async {
+    HapticFeedback.mediumImpact();
+    await ref
+        .read(financeControllerProvider.notifier)
+        .updateTransaction(updated);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(12, 0, 12, 112),
+          duration: Duration(seconds: 2),
+          persist: false,
+          dismissDirection: DismissDirection.horizontal,
+          content: Text('Transaksi berhasil diperbarui'),
+        ),
+      );
+  }
+
   Future<void> _openAccountSheet(
     BuildContext context,
     WidgetRef ref, {
@@ -454,6 +574,9 @@ class HomeScreen extends ConsumerWidget {
                   onPressed: () async {
                     Navigator.of(sheetContext).pop();
                     ref.read(chatControllerProvider.notifier).clearDrafts();
+                    ref
+                        .read(chatControllerProvider.notifier)
+                        .clearPendingEdit();
                     ref.read(transactionFilterProvider.notifier).clearAll();
                     await ref.read(authControllerProvider).signOut();
                   },

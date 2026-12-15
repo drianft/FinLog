@@ -20,6 +20,7 @@ class TransactionHistorySection extends StatefulWidget {
     required this.onToggleType,
     required this.onClearFilters,
     required this.onDeleteTransaction,
+    this.onEditTransaction,
   });
 
   final FinanceState finance;
@@ -32,6 +33,7 @@ class TransactionHistorySection extends StatefulWidget {
   final ValueChanged<TransactionType?> onToggleType;
   final VoidCallback onClearFilters;
   final ValueChanged<TransactionModel> onDeleteTransaction;
+  final ValueChanged<TransactionModel>? onEditTransaction;
 
   @override
   State<TransactionHistorySection> createState() =>
@@ -348,6 +350,7 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
                             tx: tx,
                             finance: widget.finance,
                             onDelete: () => widget.onDeleteTransaction(tx),
+                            onEdit: widget.onEditTransaction,
                           ),
                         );
                       },
@@ -382,6 +385,7 @@ void showTransactionDetailSheet(
   required TransactionModel tx,
   required FinanceState finance,
   required VoidCallback onDelete,
+  ValueChanged<TransactionModel>? onEdit,
 }) {
   final cat = finance.categoryById(tx.categoryId);
   final wallet = finance.walletById(tx.walletId);
@@ -389,7 +393,7 @@ void showTransactionDetailSheet(
 
   showModalBottomSheet<void>(
     context: context,
-    builder: (context) => SafeArea(
+    builder: (sheetContext) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(
@@ -440,36 +444,457 @@ void showTransactionDetailSheet(
               CurrencyFormatter.formatDateLabel(tx.transactionDate),
             ),
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () {
-                  HapticFeedback.mediumImpact();
-                  Navigator.of(context).pop();
-                  onDelete();
-                },
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: AppTheme.expenseRed,
-                ),
-                label: const Text(
-                  'Hapus Transaksi',
-                  style: TextStyle(color: AppTheme.expenseRed),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: AppTheme.expenseRed),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+            Row(
+              children: [
+                if (onEdit != null) ...[
+                  Expanded(
+                    flex: 3,
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        HapticFeedback.selectionClick();
+                        Navigator.of(sheetContext).pop();
+                        if (!context.mounted) return;
+                        final updated = await showEditTransactionSheet(
+                          context,
+                          tx: tx,
+                          finance: finance,
+                        );
+                        if (updated != null) {
+                          onEdit(updated);
+                        }
+                      },
+                      icon: const Icon(Icons.edit_rounded, size: 18),
+                      label: const Text('Edit Transaksi'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  flex: 2,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      HapticFeedback.mediumImpact();
+                      Navigator.of(sheetContext).pop();
+                      onDelete();
+                    },
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: AppTheme.expenseRed,
+                      size: 18,
+                    ),
+                    label: Text(
+                      onEdit != null ? 'Hapus' : 'Hapus Transaksi',
+                      style: const TextStyle(color: AppTheme.expenseRed),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppTheme.expenseRed),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
           ],
         ),
       ),
     ),
   );
+}
+
+Future<TransactionModel?> showEditTransactionSheet(
+  BuildContext context, {
+  required TransactionModel tx,
+  required FinanceState finance,
+}) {
+  return showModalBottomSheet<TransactionModel>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => _EditTransactionSheet(tx: tx, finance: finance),
+  );
+}
+
+class _EditTransactionSheet extends StatefulWidget {
+  const _EditTransactionSheet({
+    required this.tx,
+    required this.finance,
+  });
+
+  final TransactionModel tx;
+  final FinanceState finance;
+
+  @override
+  State<_EditTransactionSheet> createState() => _EditTransactionSheetState();
+}
+
+class _EditTransactionSheetState extends State<_EditTransactionSheet> {
+  late TransactionType _type;
+  late TextEditingController _amountController;
+  late TextEditingController _noteController;
+  late int _walletId;
+  int? _destinationWalletId;
+  int? _categoryId;
+  late DateTime _date;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _type = widget.tx.type;
+    _amountController =
+        TextEditingController(text: widget.tx.amount.toString());
+    _noteController = TextEditingController(text: widget.tx.note);
+    _walletId = widget.tx.walletId;
+    _destinationWalletId = widget.tx.destinationWalletId;
+    _categoryId = widget.tx.categoryId;
+    _date = widget.tx.transactionDate;
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  void _onTypeChanged(TransactionType next) {
+    if (next == _type) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _type = next;
+      if (next == TransactionType.transfer) {
+        _categoryId = null;
+        if (_destinationWalletId == null || _destinationWalletId == _walletId) {
+          _destinationWalletId = widget.finance.wallets
+              .where((w) => w.id != null && w.id != _walletId)
+              .firstOrNull
+              ?.id;
+        }
+      } else {
+        _destinationWalletId = null;
+        final scoped = widget.finance.categoriesFor(next);
+        if (!scoped.any((c) => c.id == _categoryId)) {
+          _categoryId = scoped
+                  .where((c) => c.name.toLowerCase() == 'lainnya')
+                  .firstOrNull
+                  ?.id ??
+              scoped.firstOrNull?.id;
+        }
+      }
+    });
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(now.year - 5, 1, 1),
+      lastDate: DateTime(now.year + 1, 12, 31),
+      helpText: 'Pilih tanggal transaksi',
+      cancelText: 'Batal',
+      confirmText: 'Pilih',
+    );
+    if (picked != null) {
+      setState(() {
+        _date = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          _date.hour,
+          _date.minute,
+        );
+      });
+    }
+  }
+
+  void _submit() {
+    final amount = int.tryParse(
+      _amountController.text.replaceAll(RegExp(r'[^0-9]'), ''),
+    );
+    if (amount == null || amount <= 0) {
+      setState(() => _errorText = 'Nominal harus lebih dari Rp0');
+      return;
+    }
+    if (_type == TransactionType.transfer &&
+        (_destinationWalletId == null || _destinationWalletId == _walletId)) {
+      setState(
+        () => _errorText = 'Pilih dompet tujuan yang berbeda dari dompet asal',
+      );
+      return;
+    }
+
+    final updated = TransactionModel(
+      id: widget.tx.id,
+      type: _type,
+      amount: amount,
+      categoryId: _type == TransactionType.transfer ? null : _categoryId,
+      walletId: _walletId,
+      destinationWalletId:
+          _type == TransactionType.transfer ? _destinationWalletId : null,
+      merchant: widget.tx.merchant,
+      note: _noteController.text.trim(),
+      transactionDate: _date,
+      createdAt: widget.tx.createdAt,
+      rawInput: widget.tx.rawInput,
+    );
+    Navigator.of(context).pop(updated);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wallets = widget.finance.wallets;
+    final categories = _type == TransactionType.transfer
+        ? const <Category>[]
+        : widget.finance.categoriesFor(_type);
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Edit Transaksi',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+
+              // Transaction type selector
+              Row(
+                children: TransactionType.values.map((t) {
+                  final selected = _type == t;
+                  final color = switch (t) {
+                    TransactionType.expense => AppTheme.expenseRed,
+                    TransactionType.income => AppTheme.incomeGreen,
+                    TransactionType.transfer => AppTheme.transferBlue,
+                  };
+                  return Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        right: t == TransactionType.transfer ? 0 : 6,
+                      ),
+                      child: ChoiceChip(
+                        label: Center(
+                          child: Text(
+                            t.label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: selected ? color : Colors.grey.shade700,
+                            ),
+                          ),
+                        ),
+                        selected: selected,
+                        showCheckmark: false,
+                        selectedColor: color.withValues(alpha: 0.14),
+                        side: BorderSide(
+                          color: selected ? color : Colors.grey.shade300,
+                        ),
+                        onSelected: (_) => _onTypeChanged(t),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+
+              // Amount & Note
+              TextField(
+                controller: _amountController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Nominal',
+                  prefixText: 'Rp ',
+                  errorText: _errorText,
+                ),
+                onChanged: (_) {
+                  if (_errorText != null) setState(() => _errorText = null);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _noteController,
+                decoration: const InputDecoration(
+                  labelText: 'Catatan',
+                  hintText: 'Contoh: Jajan indomaret',
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Source wallet
+              Text(
+                _type == TransactionType.transfer ? 'Dompet Asal' : 'Dompet',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.grey.shade700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: wallets.map((w) {
+                  final selected = w.id == _walletId;
+                  return ChoiceChip(
+                    label: Text(w.name, style: const TextStyle(fontSize: 12.5)),
+                    selected: selected,
+                    onSelected: (_) {
+                      if (w.id == null) return;
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        _walletId = w.id!;
+                        if (_type == TransactionType.transfer &&
+                            _destinationWalletId == _walletId) {
+                          _destinationWalletId = wallets
+                              .where((x) => x.id != null && x.id != _walletId)
+                              .firstOrNull
+                              ?.id;
+                        }
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+
+              // Destination wallet (for Transfer)
+              if (_type == TransactionType.transfer) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Dompet Tujuan',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.grey.shade700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: wallets
+                      .where((w) => w.id != _walletId)
+                      .map((w) {
+                    final selected = w.id == _destinationWalletId;
+                    return ChoiceChip(
+                      label:
+                          Text(w.name, style: const TextStyle(fontSize: 12.5)),
+                      selected: selected,
+                      onSelected: (_) {
+                        if (w.id == null) return;
+                        HapticFeedback.selectionClick();
+                        setState(() => _destinationWalletId = w.id);
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+
+              // Category (for Expense / Income)
+              if (_type != TransactionType.transfer) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Kategori',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.grey.shade700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: categories.map((c) {
+                    final selected = c.id == _categoryId;
+                    return ChoiceChip(
+                      label:
+                          Text(c.name, style: const TextStyle(fontSize: 12)),
+                      selected: selected,
+                      onSelected: (_) {
+                        if (c.id == null) return;
+                        HapticFeedback.selectionClick();
+                        setState(() => _categoryId = c.id);
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+
+              // Date picker row
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: _pickDate,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.calendar_today_rounded, size: 17),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Tanggal: ${CurrencyFormatter.formatDateLabel(_date)}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      const Spacer(),
+                      const Text(
+                        'Ubah',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.primarySeed,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _submit,
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: const Text('Simpan Perubahan'),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _DetailRow extends StatelessWidget {

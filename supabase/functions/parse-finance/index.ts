@@ -12,6 +12,7 @@ interface ParseFinanceRequest {
   input: string;
   currentDate?: string;
   wallets?: string[];
+  walletTypes?: Record<string, string>;
   categories?: {
     expense?: string[];
     income?: string[];
@@ -40,18 +41,52 @@ interface FinanceQueryResponse {
     | "wallet_balance"
     | "affordability_check"
     | "top_categories"
-    | "safe_spend_today";
+    | "safe_spend_today"
+    | "budget_evaluation";
   category: string | null;
   wallet: string | null;
   amountToCheck: number | null;
   itemName: string | null;
-  timeframe: "today" | "this_week" | "this_month" | "last_month" | "all_time";
+  timeframe:
+    | "today"
+    | "yesterday"
+    | "this_week"
+    | "this_month"
+    | "last_month"
+    | "all_time";
+}
+
+interface EditCommandResponse {
+  action: "update" | "delete";
+  filterWallet: string | null;
+  filterCategory: string | null;
+  filterType: "expense" | "income" | "transfer" | null;
+  filterKeyword: string | null;
+  filterTimeframe:
+    | "today"
+    | "yesterday"
+    | "this_week"
+    | "this_month"
+    | "last_month"
+    | "all_time"
+    | null;
+  filterMonth: number | null;
+  filterYear: number | null;
+  onlyLatest: boolean;
+  newWallet: string | null;
+  newDestinationWallet: string | null;
+  newCategory: string | null;
+  newType: "expense" | "income" | "transfer" | null;
+  newAmount: number | null;
+  newNote: string | null;
+  summary: string | null;
 }
 
 interface ParseFinanceResponse {
-  intent: "add_transactions" | "query_finance" | "unknown";
+  intent: "add_transactions" | "query_finance" | "edit_transactions" | "unknown";
   transactions: ParsedTransactionResponse[];
   query: FinanceQueryResponse | null;
+  editCommand: EditCommandResponse | null;
   warning: string | null;
 }
 
@@ -62,26 +97,35 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const SYSTEM_PROMPT = `Kamu adalah engine parser keuangan pribadi Indonesia untuk aplikasi FinLog (CatatKilat).
-Tugasmu mengubah kalimat santai Bahasa Indonesia (termasuk typo, singkatan seperti rb/k/jt, multi-transaksi, atau pertanyaan keuangan) menjadi JSON valid.
+const SYSTEM_PROMPT = `Kamu adalah engine AI parser & asisten keuangan pribadi Indonesia untuk aplikasi FinLog.
+Tugasmu mengubah kalimat santai Bahasa Indonesia (termasuk typo, singkatan seperti rb/k/jt, multi-transaksi, pertanyaan keuangan, maupun perintah edit/koreksi transaksi massal) menjadi JSON valid.
 
 ATURAN KETAT:
 1. Keluarkan HANYA objek JSON valid tanpa markdown fence atau penjelasan tambahan.
 2. Tentukan "intent":
-   - "add_transactions": jika user mencatat pengeluaran, pemasukan, atau transfer.
-   - "query_finance": jika user bertanya soal pengeluaran, saldo, kategori terbesar, atau apakah aman membeli sesuatu.
-   - "unknown": jika tidak jelas atau tidak ada nominal/pertanyaan keuangan.
-3. Aturan Transaksi:
+   - "add_transactions": jika user mencatat pengeluaran, pemasukan, atau transfer baru.
+   - "query_finance": jika user bertanya soal pengeluaran, saldo, kategori terbesar, evaluasi keuangan, atau apakah aman membeli sesuatu.
+   - "edit_transactions": jika user meminta mengubah, memindahkan, mengoreksi, mengonversi, atau menghapus transaksi yang SUDAH tercatat (mis. "ubah transaksi yang dari cash ke Bank", "ganti kategori indomaret jadi belanja", "ubah semua isi seabank jadi transfer ke seabank", "hapus transaksi terakhir").
+   - "unknown": jika tidak jelas atau tidak ada nominal/pertanyaan/perintah edit keuangan.
+3. Aturan Transaksi Baru ("add_transactions"):
    - "type": "expense" | "income" | "transfer".
    - Transfer antar-dompet milik sendiri (mis. "topup gopay 100rb dari bca", "tarik tunai bca 500rb" -> BCA ke Cash) WAJIB memakai type = "transfer", isInternalTransfer = true, category = null, wallet = sumber, destinationWallet = tujuan.
    - Transfer ke orang lain (mis. "trasnfer ayah 1 juta", "tf ibu 500rb") adalah pengeluaran: type = "expense", isInternalTransfer = false, category = "Keluarga".
    - Nominal selalu integer Rupiah (contoh: "15 ribu" -> 15000, "1,5jt" -> 1500000, "25k" -> 25000).
    - Prioritaskan daftar merchantRules user jika merchant cocok.
-   - Pilih category dan wallet HANYA dari daftar yang diberikan di konteks user. Jika dompet tidak disebut, gunakan dompet pertama pada daftar (biasanya "Cash").
+   - Pilih category dan wallet HANYA dari daftar yang diberikan di konteks user. Jika dompet tidak disebut, gunakan dompet pertama pada daftar.
    - Konversi tanggal relatif ("kemarin", "2 hari lalu") berdasarkan currentDate ke format ISO-8601.
-4. Skema Output JSON:
+4. Aturan Perintah Edit ("edit_transactions"):
+   - Gunakan "editCommand" dengan field filter (apa yang mau dicari) dan field perubahan (newWallet, newDestinationWallet, newCategory, newType, newAmount, newNote) atau action = "delete".
+   - Jika user menyebut dompet generik seperti "Bank" atau "rekening", petakan ke nama dompet bertipe "bank" di daftar walletTypes/wallets (misalnya "BCA"). Jika user menyebut "tunai", petakan ke dompet bertipe "cash" (misalnya "Cash").
+   - Jika user tidak menyebut waktu (mis. "ubah transaksi yang dari cash ke Bank"), biarkan filterTimeframe = null dan filterMonth = null agar berlaku untuk semua transaksi yang cocok.
+   - Contoh 1: "ubah transaksi yang dari cash ke Bank" -> editCommand: { action: "update", filterWallet: "Cash", newWallet: "BCA", summary: "Ubah dompet Cash -> BCA" }.
+   - Contoh 2: "ganti kategori semua transaksi indomaret jadi belanja" -> editCommand: { action: "update", filterKeyword: "indomaret", newCategory: "Belanja", summary: "Ubah kategori indomaret -> Belanja" }.
+   - Contoh 3: "ubah semua isi seabank jadi transfer ke seabank" -> editCommand: { action: "update", filterKeyword: "isi seabank", newType: "transfer", newDestinationWallet: "SeaBank", summary: "Ubah isi seabank -> Transfer ke SeaBank" }.
+   - Jangan salah kira pengeluaran seperti "ganti oli motor 75rb" sebagai edit_transactions; itu adalah add_transactions (expense).
+5. Skema Output JSON:
 {
-  "intent": "add_transactions" | "query_finance" | "unknown",
+  "intent": "add_transactions" | "query_finance" | "edit_transactions" | "unknown",
   "transactions": [
     {
       "type": "expense" | "income" | "transfer",
@@ -97,12 +141,30 @@ ATURAN KETAT:
     }
   ],
   "query": null | {
-    "queryType": "category_spend" | "total_spend" | "total_income" | "wallet_balance" | "affordability_check" | "top_categories" | "safe_spend_today",
+    "queryType": "category_spend" | "total_spend" | "total_income" | "wallet_balance" | "affordability_check" | "top_categories" | "safe_spend_today" | "budget_evaluation",
     "category": "Jajan" | null,
     "wallet": "GoPay" | null,
     "amountToCheck": 300000 | null,
     "itemName": "sepatu" | null,
-    "timeframe": "today" | "this_week" | "this_month" | "last_month" | "all_time"
+    "timeframe": "today" | "yesterday" | "this_week" | "this_month" | "last_month" | "all_time"
+  },
+  "editCommand": null | {
+    "action": "update" | "delete",
+    "filterWallet": "Cash" | null,
+    "filterCategory": null | "Jajan",
+    "filterType": null | "expense" | "income" | "transfer",
+    "filterKeyword": null | "indomaret",
+    "filterTimeframe": null | "today" | "yesterday" | "this_week" | "this_month" | "last_month" | "all_time",
+    "filterMonth": null | 11,
+    "filterYear": null | 2026,
+    "onlyLatest": false,
+    "newWallet": "BCA" | null,
+    "newDestinationWallet": null | "SeaBank",
+    "newCategory": null | "Belanja",
+    "newType": null | "expense" | "income" | "transfer",
+    "newAmount": null | 25000,
+    "newNote": null | "Catatan baru",
+    "summary": "Ubah dompet Cash -> BCA"
   },
   "warning": null | "Pesan singkat jika ada ambiguitas"
 }`;
@@ -117,12 +179,23 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+function cleanNullableString(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 function sanitizeResponse(
   raw: Record<string, unknown>,
   fallbackDate: string,
   defaultWallet: string,
 ): ParseFinanceResponse {
-  const validIntents = new Set(["add_transactions", "query_finance", "unknown"]);
+  const validIntents = new Set([
+    "add_transactions",
+    "query_finance",
+    "edit_transactions",
+    "unknown",
+  ]);
   const intent =
     typeof raw.intent === "string" && validIntents.has(raw.intent)
       ? (raw.intent as ParseFinanceResponse["intent"])
@@ -179,6 +252,16 @@ function sanitizeResponse(
     }
   }
 
+  const validTimeframes = new Set([
+    "today",
+    "yesterday",
+    "this_week",
+    "this_month",
+    "last_month",
+    "all_time",
+  ]);
+  const validTxTypes = new Set(["expense", "income", "transfer"]);
+
   let query: FinanceQueryResponse | null = null;
   if (raw.query && typeof raw.query === "object") {
     const q = raw.query as Record<string, unknown>;
@@ -190,13 +273,7 @@ function sanitizeResponse(
       "affordability_check",
       "top_categories",
       "safe_spend_today",
-    ]);
-    const validTimeframes = new Set([
-      "today",
-      "this_week",
-      "this_month",
-      "last_month",
-      "all_time",
+      "budget_evaluation",
     ]);
     const queryType =
       typeof q.queryType === "string" && validQueryTypes.has(q.queryType)
@@ -210,14 +287,63 @@ function sanitizeResponse(
     const amountVal = Number(q.amountToCheck);
     query = {
       queryType,
-      category: typeof q.category === "string" ? q.category : null,
-      wallet: typeof q.wallet === "string" ? q.wallet : null,
+      category: cleanNullableString(q.category),
+      wallet: cleanNullableString(q.wallet),
       amountToCheck:
         Number.isFinite(amountVal) && amountVal > 0
           ? Math.round(amountVal)
           : null,
-      itemName: typeof q.itemName === "string" ? q.itemName : null,
+      itemName: cleanNullableString(q.itemName),
       timeframe,
+    };
+  }
+
+  let editCommand: EditCommandResponse | null = null;
+  if (raw.editCommand && typeof raw.editCommand === "object") {
+    const e = raw.editCommand as Record<string, unknown>;
+    const action: EditCommandResponse["action"] =
+      e.action === "delete" ? "delete" : "update";
+    const filterType =
+      typeof e.filterType === "string" && validTxTypes.has(e.filterType)
+        ? (e.filterType as EditCommandResponse["filterType"])
+        : null;
+    const newType =
+      typeof e.newType === "string" && validTxTypes.has(e.newType)
+        ? (e.newType as EditCommandResponse["newType"])
+        : null;
+    const filterTimeframe =
+      typeof e.filterTimeframe === "string" &&
+      validTimeframes.has(e.filterTimeframe)
+        ? (e.filterTimeframe as EditCommandResponse["filterTimeframe"])
+        : null;
+    const monthVal = Math.round(Number(e.filterMonth));
+    const yearVal = Math.round(Number(e.filterYear));
+    const newAmountVal = Math.round(Number(e.newAmount));
+
+    editCommand = {
+      action,
+      filterWallet: cleanNullableString(e.filterWallet),
+      filterCategory: cleanNullableString(e.filterCategory),
+      filterType,
+      filterKeyword: cleanNullableString(e.filterKeyword),
+      filterTimeframe,
+      filterMonth:
+        Number.isFinite(monthVal) && monthVal >= 1 && monthVal <= 12
+          ? monthVal
+          : null,
+      filterYear:
+        Number.isFinite(yearVal) && yearVal >= 2000 && yearVal <= 2100
+          ? yearVal
+          : null,
+      onlyLatest: Boolean(e.onlyLatest),
+      newWallet: cleanNullableString(e.newWallet),
+      newDestinationWallet: cleanNullableString(e.newDestinationWallet),
+      newCategory: cleanNullableString(e.newCategory),
+      newType,
+      newAmount:
+        Number.isFinite(newAmountVal) && newAmountVal > 0 ? newAmountVal : null,
+      newNote: cleanNullableString(e.newNote),
+      summary: cleanNullableString(e.summary),
     };
   }
 
@@ -225,6 +351,7 @@ function sanitizeResponse(
     intent,
     transactions,
     query,
+    editCommand,
     warning: typeof raw.warning === "string" ? raw.warning : null,
   };
 }
@@ -288,6 +415,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     input: userInput,
     currentDate,
     wallets,
+    walletTypes: payload.walletTypes ?? {},
     categories: {
       expense: expenseCategories,
       income: incomeCategories,

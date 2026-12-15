@@ -22,6 +22,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
 
   static const List<String> _quickPrompts = [
     'Jajan 15 ribu indomaret',
+    'Ubah transaksi yang dari cash ke Bank',
     'Makan siang 35rb sama parkir 5k',
     'Topup gopay 100rb dari bca',
     'Evaluasi keuanganku bulan ini',
@@ -105,7 +106,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                       onSubmitted: (_) => _send(),
                       decoration: InputDecoration(
                         hintText:
-                            'Ketik "Jajan 15rb indomaret" atau tanya saldo...',
+                            'Catat, tanya saldo, atau "Ubah transaksi cash ke Bank"...',
                         hintStyle: TextStyle(
                           color: Colors.grey.shade500,
                           fontSize: 13.5,

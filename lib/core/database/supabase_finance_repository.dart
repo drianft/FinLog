@@ -339,6 +339,28 @@ class SupabaseFinanceRepository implements FinanceRepository {
   }
 
   @override
+  Future<void> updateTransactions(List<TransactionModel> items) async {
+    final validItems = items.where((t) => t.id != null).toList();
+    if (validItems.isEmpty) return;
+    final uid = _userId;
+    try {
+      final rows = validItems
+          .map(
+            (tx) => {
+              'id': tx.id,
+              ..._txInsertMap(tx, uid),
+            },
+          )
+          .toList();
+      await _client.from('transactions').upsert(rows);
+    } catch (_) {
+      for (final tx in validItems) {
+        await updateTransaction(tx);
+      }
+    }
+  }
+
+  @override
   Future<TransactionModel?> deleteTransaction(int id) async {
     final rows = await _client
         .from('transactions')
