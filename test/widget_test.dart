@@ -193,6 +193,10 @@ void main() {
       () => find.text('Konfirmasi 1-Tap').evaluate().isEmpty,
     );
 
+    // Let the 2-second save SnackBar auto-dismiss so it never obscures taps
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
     // Filter Home history by "Kemarin" chip
     await tester.scrollUntilVisible(
       find.widgetWithText(ChoiceChip, 'Kemarin'),
@@ -219,6 +223,8 @@ void main() {
     final dayKey = Key(
       'cal_day_${yesterday.year}_${yesterday.month}_${yesterday.day}',
     );
+    await tester.ensureVisible(find.byKey(dayKey));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(dayKey));
     await tester.pumpAndSettle();
 

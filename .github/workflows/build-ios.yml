@@ -68,10 +68,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" build/ipa/FinLog-iOS-unsigned.ipa --clobber
-          else
-            gh release create "${GITHUB_REF_NAME}" build/ipa/FinLog-iOS-unsigned.ipa \
+          if ! gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release create "${GITHUB_REF_NAME}" \
               --title "FinLog ${GITHUB_REF_NAME}" \
-              --notes "Build resmi FinLog: Android (.apk) & iOS (.ipa unsigned untuk Sideloadly/AltStore)."
+              --notes "Build resmi FinLog: Android (.apk) & iOS (.ipa unsigned untuk Sideloadly/AltStore)." || true
           fi
+          gh release upload "${GITHUB_REF_NAME}" build/ipa/FinLog-iOS-unsigned.ipa --clobber

@@ -1,0 +1,138 @@
+Tanggal,Nama Transaksi,Kategori,Catatan,Pemasukan,Pengeluaran,Transfer,Saldo,Dompet,Dompet Tujuan
+2026-11-01,Tranfer,Bulanan,-,1500000,,,1500000,BCA,-
+2026-11-01,Ketoprak Pagi,Makan,-,,40000,,1460000,BCA,-
+2026-11-01,Isi bensin,Transportasi,-,,50000,,1410000,BCA,-
+2026-11-01,Jajan indomaret,Jajan,-,,43000,,1367000,BCA,-
+2026-11-01,Beli kopi,Jajan,-,,40000,,1327000,BCA,-
+2026-11-01,Makan bubur,Makan,-,,43000,,1284000,BCA,-
+2026-11-01,Belanja Pasar,Kebutuhan Rumah,-,,100000,,1184000,BCA,-
+2026-11-02,Jajan indomaret,Kebutuhan Rumah,-,,42000,,1142000,BCA,-
+2026-11-02,Member Gym,Tagihan,-,,330000,,812000,BCA,-
+2026-11-02,Skincare,Kebutuhan Rumah,-,,300000,,512000,BCA,-
+2026-11-03,Beli beras,Kebutuhan Rumah,-,,77000,,435000,BCA,-
+2026-11-03,Pangkas,Tagihan,-,,70000,,365000,BCA,-
+2026-11-03,Dipinjem adek,Lainnya,Katanya urgent nanti dibalikin sama dia,,288000,,77000,BCA,-
+2026-11-03,Tranfer,Bulanan,-,1000000,,,1077000,BCA,-
+2026-11-04,Token Listrik,Kebutuhan Rumah,-,,103000,,974000,BCA,-
+2026-11-04,Kabel Lan,Kebutuhan Rumah,-,,57250,,916750,BCA,-
+2026-11-04,Gopay,Transfer antar dompet,BCA → GoPay,,,5500,916750,BCA,GoPay
+2026-11-04,Paket,Kebutuhan Rumah,-,,29974,,886776,BCA,-
+2026-11-04,Kelapa,Jajan,-,,45000,,841776,BCA,-
+2026-11-04,Laundry,Kebutuhan Rumah,-,,47000,,794776,BCA,-
+2026-11-05,Tranfer,Lainnya,-,40000,,,834776,BCA,-
+2026-11-05,Dana,Transfer antar dompet,BCA → DANA,,,45000,834776,BCA,DANA
+2026-11-06,Jajan,Jajan,-,,7000,,827776,BCA,-
+2026-11-06,Kelapa,Kebutuhan Rumah,-,,26000,,801776,BCA,-
+2026-11-07,Jajan,Jajan,-,,30000,,771776,BCA,-
+2026-11-07,Nongkrong,Jajan,-,,75000,,696776,BCA,-
+2026-11-08,Paket,Kebutuhan Rumah,-,,72000,,624776,BCA,-
+2026-11-08,Makan,Makan,-,,30000,,594776,BCA,-
+2026-11-08,Tarik Tunai,Transfer antar dompet,BCA → Cash,,,200000,594776,BCA,Cash
+2026-11-08,Tranfer,Lainnya,-,100000,,,694776,BCA,-
+2026-11-08,Jajan,Jajan,-,,25890,,668886,BCA,-
+2026-11-08,Makan,Makan,-,,3000,,665886,BCA,-
+2026-11-09,Sarapan,Makan,-,,42000,,623886,BCA,-
+2026-11-09,Nugas + Nongkrong,Jajan,-,,62700,,561186,BCA,-
+2026-11-09,Nugas + Nongkrong,Jajan,-,,41800,,519386,BCA,-
+2026-11-09,Es Kelapa,Jajan,-,,13000,,506386,BCA,-
+2026-11-09,Makan,Makan,-,,12000,,494386,BCA,-
+2026-11-09,Mi aceh,Jajan,-,,10000,,484386,BCA,-
+2026-11-10,Makan,Makan,-,,60000,,424386,BCA,-
+2026-11-10,Token Listrik,Kebutuhan Rumah,-,,103500,,320886,BCA,-
+2026-11-11,Air Galon,Kebutuhan Rumah,-,,25000,,295886,BCA,-
+2026-11-11,Tranfer,Lainnya,-,1000000,,,1295886,BCA,-
+2026-11-11,Sarapan,Makan,-,,42000,,1253886,BCA,-
+2026-11-11,Laundry,Kebutuhan Rumah,-,,54000,,1199886,BCA,-
+2026-11-11,Tranfer,Lainnya,-,50000,,,1249886,BCA,-
+2026-11-11,Richeese,Jajan,-,,153000,,1096886,BCA,-
+2026-11-11,Richeese,Jajan,-,,40000,,1056886,BCA,-
+2026-11-11,Tranfer,Lainnya,-,38250,,,1095136,BCA,-
+2026-11-11,Isi Freon Ac,Kebutuhan Rumah,-,,100000,,995136,BCA,-
+2026-11-12,Sarapan,Makan,-,,21000,,974136,BCA,-
+2026-11-12,Tranfer,Lainnya,-,38000,,,1012136,BCA,-
+2026-11-12,barang cso,Lain lain,-,,249117,,763019,BCA,-
+2026-11-12,Paket Internet,Lain lain,-,,90000,,673019,BCA,-
+2026-11-12,Makan Wizmie,Makan,-,,86000,,587019,BCA,-
+2026-11-12,Tranfer,Lainnya,-,14000,,,601019,BCA,-
+2026-11-13,Sarapan,Makan,-,,18000,,583019,BCA,-
+2026-11-13,Adek,Lain lain,-,,120000,,463019,BCA,-
+2026-11-13,Jajan,Jajan,-,,48000,,415019,BCA,-
+2026-11-13,Nugas + Nongkrong,Jajan,-,,60000,,355019,BCA,-
+2026-11-13,kelapa,Jajan,-,,25000,,330019,BCA,-
+2026-11-13,Tranfer,Lainnya,-,30000,,,360019,BCA,-
+2026-11-14,Tranfer,Lainnya,-,36500,,,396519,BCA,-
+2026-11-14,Beli barang cso,Lain lain,-,,6000,,390519,BCA,-
+2026-11-14,Nongkrong,Jajan,-,,35000,,355519,BCA,-
+2026-11-14,Tranfer,Lainnya,-,120000,,,475519,BCA,-
+2026-11-14,Tranfer,Lainnya,-,288000,,,763519,BCA,-
+2026-11-14,Tranfer,Lainnya,-,15000,,,778519,BCA,-
+2026-11-14,Jajan,Jajan,-,,6900,,771619,BCA,-
+2026-11-14,Dana,Transfer antar dompet,BCA → DANA,,,40000,771619,BCA,DANA
+2026-11-15,Kelapa,Jajan,-,,13000,,758619,BCA,-
+2026-11-15,Jajan,Jajan,-,,30000,,728619,BCA,-
+2026-11-15,Makan,Makan,-,,22000,,706619,BCA,-
+2026-11-15,Jajan,Jajan,-,,129900,,576719,BCA,-
+2026-11-15,Jajan,Jajan,-,,24500,,552219,BCA,-
+2026-11-15,Tranfer,Lainnya,-,11000,,,563219,BCA,-
+2026-11-16,Tranfer,Lainnya,-,2000000,,,2563219,BCA,-
+2026-11-16,Beli Monitor,Kebutuhan Rumah,-,,1901200,,662019,BCA,-
+2026-11-16,Paket,Kebutuhan Rumah,-,,38000,,624019,BCA,-
+2026-11-16,Jajan,Jajan,-,,102500,,521519,BCA,-
+2026-11-16,Token Listrik,Kebutuhan Rumah,-,,103500,,418019,BCA,-
+2026-11-16,Makan,Makan,-,,48600,,369419,BCA,-
+2026-12-01,Transfer dari ayah,Bulanan,-,1000000,,,1369419,BCA,-
+2026-12-01,TopUp Dana,Transfer antar dompet,BCA → DANA,,,20000,1369419,BCA,DANA
+2026-12-01,TopUp Dana,Transfer antar dompet,BCA → DANA,,,20000,1369419,BCA,DANA
+2026-12-01,Ambil Tunai,Transfer antar dompet,BCA → Cash,,,200000,1369419,BCA,Cash
+2026-12-01,TopUp Game,Hiburan & game,-,,130000,,1239419,BCA,-
+2026-12-01,Isi Seabank,Transfer antar dompet,BCA → SeaBank,,,400000,1239419,BCA,SeaBank
+2026-12-01,Isi Token Listrik,Tagihan & utilitas,-,,53500,,1185919,BCA,-
+2026-12-02,Isi Kuota,Internet & komunikasi,-,,45000,,1140919,BCA,-
+2026-12-02,Makan,Makanan & minuman,-,,11000,,1129919,BCA,-
+2026-12-03,Makan,Makanan & minuman,-,,33000,,1096919,BCA,-
+2026-12-03,Projek FBD,Proyek/pekerjaan,-,,39000,,1057919,BCA,-
+2026-12-04,Suntikan Darurat,Pemasukan lain,-,235000,,,1292919,BCA,-
+2026-12-04,Beli Tiket Doomsday,Hiburan & game,-,,246000,,1046919,BCA,-
+2026-12-04,Ketoprak,Makanan & minuman,-,,21000,,1025919,BCA,-
+2026-12-04,Anan,Pemasukan lain,-,98500,,,1124419,BCA,-
+2026-12-04,Jajan,Makanan & minuman,-,,38300,,1086119,BCA,-
+2026-12-04,Jajan,Makanan & minuman,-,,31000,,1055119,BCA,-
+2026-12-04,Laundry,Belanja kebutuhan rumah,-,,47000,,1008119,BCA,-
+2026-12-05,Makan,Makanan & minuman,-,,13000,,995119,BCA,-
+2026-12-05,Utang Paiz,Pembayaran utang,-,,21425,,973694,BCA,-
+2026-12-05,Transfer dari ayah,Pemasukan rutin,-,1000000,,,1973694,BCA,-
+2026-12-05,Isi Seabank,Transfer antar dompet,BCA → SeaBank,,,500000,1973694,BCA,SeaBank
+2026-12-06,Kasi Adek,Keluarga,-,,30000,,1943694,BCA,-
+2026-12-06,Utang David,Pengembalian utang,-,46818,,,1990512,BCA,-
+2026-12-06,Faiz,Pemasukan lain,-,30000,,,2020512,BCA,-
+2026-12-06,Anan,Pemasukan lain,-,44000,,,2064512,BCA,-
+2026-12-06,TopUp Dana,Transfer antar dompet,BCA → DANA,,,20000,2064512,BCA,DANA
+2026-12-06,Aqua galon,Belanja kebutuhan rumah,-,,25000,,2039512,BCA,-
+2026-12-07,Bensin,Transportasi,-,,82640,,1956872,BCA,-
+2026-12-07,Indomaret,Belanja kebutuhan rumah,-,,77000,,1879872,BCA,-
+2026-12-07,Brezzly,Pemasukan lain,-,40000,,,1919872,BCA,-
+2026-12-07,Indomaret,Belanja kebutuhan rumah,-,,9600,,1910272,BCA,-
+2026-12-08,FotKop,Makanan & minuman,-,,10000,,1900272,BCA,-
+2026-12-08,Pangkas,Perawatan diri,-,,72500,,1827772,BCA,-
+2026-12-08,Gym,Kesehatan & olahraga,-,,350000,,1477772,BCA,-
+2026-12-08,Reimburse,Pemasukan lain,-,420000,,,1897772,BCA,-
+2026-12-08,Listrik,Tagihan & utilitas,-,100000,,,1997772,BCA,-
+2026-12-09,Token,Tagihan & utilitas,-,,103500,,1894272,BCA,-
+2026-12-09,Makan,Makanan & minuman,-,,24601,,1869671,BCA,-
+2026-12-10,Makan,Makanan & minuman,-,,13000,,1856671,BCA,-
+2026-12-10,Jajan,Makanan & minuman,-,,20000,,1836671,BCA,-
+2026-12-10,Kamar Adek,Keluarga,-,800000,,,2636671,BCA,-
+2026-12-10,Kamar Adek,Keluarga,-,,901000,,1735671,BCA,-
+2026-12-11,Beli Kipas,Belanja kebutuhan rumah,-,,177913,,1557758,BCA,-
+2026-12-11,Unknown,Perlu dicek,-,30000,,,1587758,BCA,-
+2026-12-11,Beli Kelapa,Belanja kebutuhan rumah,-,,26000,,1561758,BCA,-
+2026-12-11,Indomaret,Belanja kebutuhan rumah,-,,15300,,1546458,BCA,-
+2026-12-12,Makan,Makanan & minuman,-,,13000,,1533458,BCA,-
+2026-12-12,jajan,Makanan & minuman,-,,17000,,1516458,BCA,-
+2026-12-12,Pemasukan,Lainnya,-,7000,,,1523458,BCA,-
+2026-12-12,Top Up Dana,Transfer antar dompet,BCA → DANA,,,50000,1523458,BCA,DANA
+2026-12-13,Transfer dari ayah,Pemasukan rutin,-,1000000,,,2523458,BCA,-
+2026-12-13,Makan,Makanan & minuman,-,,21701,,2501757,BCA,-
+2026-12-13,Bayar Gocar,Transportasi,-,,46490,,2455267,BCA,-
+2026-12-13,Bayar Gocar,Transportasi,-,,43000,,2412267,BCA,-
+2026-12-13,Isi Seabank,Transfer antar dompet,BCA → SeaBank,,,502500,2412267,BCA,SeaBank
