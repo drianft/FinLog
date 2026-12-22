@@ -37,6 +37,7 @@ class EditCommandMatcher {
     }
     if (cleaned == 'ewallet' ||
         cleaned == 'e-wallet' ||
+        cleaned == 'e wallet' ||
         cleaned == 'dompet digital') {
       return wallets.where((w) => w.type == WalletType.ewallet).firstOrNull;
     }

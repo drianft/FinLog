@@ -5,6 +5,7 @@ import 'package:finlog/core/models/budget_settings.dart';
 import 'package:finlog/core/theme/app_theme.dart';
 import 'package:finlog/core/utils/budget_evaluator.dart';
 import 'package:finlog/core/utils/currency_formatter.dart';
+import 'package:finlog/core/widgets/rupiah_text.dart';
 import 'package:finlog/core/utils/safe_spend_calculator.dart';
 
 class SafeSpendCard extends StatelessWidget {
@@ -21,383 +22,72 @@ class SafeSpendCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = switch (snapshot.status) {
-      SafeSpendStatus.aman => const _CardPalette(
-          bgTop: Color(0xFF0A2423),
-          bgMid: Color(0xFF0E2F2E),
-          bgBottom: Color(0xFF0F172A),
-          accent: Color(0xFF2DD4BF),
-          accentLight: Color(0xFF99F6E4),
-        ),
-      SafeSpendStatus.waspada => const _CardPalette(
-          bgTop: Color(0xFF241B0E),
-          bgMid: Color(0xFF2B2012),
-          bgBottom: Color(0xFF141722),
-          accent: Color(0xFFFBBF24),
-          accentLight: Color(0xFFFDE68A),
-        ),
-      SafeSpendStatus.melebihi => const _CardPalette(
-          bgTop: Color(0xFF2A1218),
-          bgMid: Color(0xFF2E151C),
-          bgBottom: Color(0xFF141622),
-          accent: Color(0xFFFB7185),
-          accentLight: Color(0xFFFECDD3),
-        ),
+    final accent = switch (snapshot.status) {
+      SafeSpendStatus.aman => const Color(0xFF83E8CD),
+      SafeSpendStatus.waspada => const Color(0xFFFFD479),
+      SafeSpendStatus.melebihi => const Color(0xFFFFABAC),
     };
-
-    final progress = snapshot.todayUsageRatio.clamp(0.0, 1.0);
-    final percentUsed = (snapshot.todayUsageRatio * 100).round().clamp(0, 999);
-    final formattedHero =
-        CurrencyFormatter.formatRupiah(snapshot.safeToSpendToday);
-    final isNegative = formattedHero.startsWith('-Rp');
-    final prefix = isNegative ? '-Rp' : 'Rp';
-    final numericPart = formattedHero.substring(prefix.length);
-
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0A161A).withValues(alpha: 0.22),
-            blurRadius: 24,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
-        child: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [palette.bgTop, palette.bgMid, palette.bgBottom],
-              stops: const [0.0, 0.48, 1.0],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.1),
-              width: 1,
-            ),
-          ),
-          child: Stack(
+    final hasLimit = snapshot.dailyAllowance > 0;
+    final usage = snapshot.todayUsageRatio;
+    return Material(
+      color: const Color(0xFF093B38),
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+        child: DefaultTextStyle(
+          style: const TextStyle(color: Color(0xFFD5EAE6), fontSize: 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Subtle ambient status glow (top-right)
-              Positioned(
-                top: -54,
-                right: -42,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 185,
-                    height: 185,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          palette.accent.withValues(alpha: 0.22),
-                          palette.accent.withValues(alpha: 0.0),
-                        ],
-                      ),
+              Row(
+                children: [
+                  const Expanded(child: Text('Sisa anggaran hari ini')),
+                  IconButton(
+                    tooltip: 'Atur anggaran bulanan',
+                    onPressed: onEditBudget,
+                    color: Colors.white,
+                    icon: const Icon(Icons.tune_rounded),
+                  ),
+                ],
+              ),
+              RupiahText(
+                snapshot.safeToSpendToday,
+                size: 36,
+                color: snapshot.safeToSpendToday < 0 ? accent : Colors.white,
+              ),
+              const SizedBox(height: 14),
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                spacing: 8,
+                children: [
+                  Text(
+                    snapshot.status.label,
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
+                  if (hasLimit) Text('${(usage * 100).round()}% terpakai'),
+                ],
               ),
-              // Soft secondary sheen (bottom-left)
-              Positioned(
-                bottom: -70,
-                left: -50,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 170,
-                    height: 170,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          palette.accentLight.withValues(alpha: 0.09),
-                          palette.accentLight.withValues(alpha: 0.0),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: usage.clamp(0.0, 1.0),
+                semanticsLabel: 'Pemakaian anggaran harian',
+                color: accent,
+                backgroundColor: const Color(0xFF36615E),
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(3),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Header row: status dot pill + subtle label | Atur Budget
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: palette.accent.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color:
-                                        palette.accent.withValues(alpha: 0.32),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 6,
-                                      height: 6,
-                                      decoration: BoxDecoration(
-                                        color: palette.accent,
-                                        shape: BoxShape.circle,
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: palette.accent
-                                                .withValues(alpha: 0.7),
-                                            blurRadius: 6,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 5),
-                                    Text(
-                                      snapshot.status.label,
-                                      style: TextStyle(
-                                        color: palette.accentLight,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Aman Jajan Hari Ini',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.68),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    letterSpacing: 0.1,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Material(
-                          color: Colors.white.withValues(alpha: 0.08),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(13),
-                            side: BorderSide(
-                              color: Colors.white.withValues(alpha: 0.14),
-                            ),
-                          ),
-                          child: InkWell(
-                            onTap: onEditBudget,
-                            borderRadius: BorderRadius.circular(13),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.tune_rounded,
-                                    size: 13.5,
-                                    color: Colors.white.withValues(alpha: 0.88),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'Atur Budget',
-                                    style: TextStyle(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.92),
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    // Hero Rupiah display with refined typography
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: prefix,
-                              style: TextStyle(
-                                color: isNegative
-                                    ? palette.accent
-                                    : Colors.white.withValues(alpha: 0.56),
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                            TextSpan(
-                              text: numericPart,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 32,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -1.0,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    // Usage info + percentage
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text.rich(
-                            TextSpan(
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.65),
-                                fontSize: 12,
-                              ),
-                              children: [
-                                const TextSpan(text: 'Terpakai '),
-                                TextSpan(
-                                  text: CurrencyFormatter.formatRupiah(
-                                    snapshot.spentToday,
-                                  ),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                                TextSpan(
-                                  text:
-                                      ' / ${CurrencyFormatter.formatRupiah(snapshot.dailyAllowance)}',
-                                  style: const TextStyle(
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '$percentUsed%',
-                          style: TextStyle(
-                            color: palette.accentLight,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 7),
-                    // Sleek gradient progress bar
-                    Container(
-                      height: 6,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: progress > 0 ? progress.clamp(0.03, 1.0) : 0,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [palette.accent, palette.accentLight],
-                              ),
-                              borderRadius: BorderRadius.circular(99),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: palette.accent.withValues(alpha: 0.45),
-                                  blurRadius: 8,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    // Frosted metrics dock
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 9,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.06),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.08),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _MiniMetric(
-                              label: 'Sisa Bulan',
-                              value: CurrencyFormatter.formatCompact(
-                                snapshot.remainingMonth,
-                              ),
-                            ),
-                          ),
-                          _MetricDivider(),
-                          Expanded(
-                            child: _MiniMetric(
-                              label: 'Tagihan Tetap',
-                              value: CurrencyFormatter.formatCompact(
-                                settings.fixedBills,
-                              ),
-                              alignCenter: true,
-                            ),
-                          ),
-                          _MetricDivider(),
-                          Expanded(
-                            child: _MiniMetric(
-                              label: 'Sisa Hari',
-                              value: '${snapshot.daysRemainingInMonth} hari',
-                              alignEnd: true,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              const SizedBox(height: 12),
+              _BudgetLine('Terpakai hari ini', snapshot.spentToday),
+              _BudgetLine('Batas harian', snapshot.dailyAllowance),
+              const Divider(height: 22, color: Color(0xFF426965)),
+              _BudgetLine(
+                'Sisa bulan ini (${snapshot.daysRemainingInMonth} hari)',
+                snapshot.remainingMonth,
               ),
+              _BudgetLine('Tagihan tetap', settings.fixedBills),
             ],
           ),
         ),
@@ -406,78 +96,24 @@ class SafeSpendCard extends StatelessWidget {
   }
 }
 
-class _CardPalette {
-  const _CardPalette({
-    required this.bgTop,
-    required this.bgMid,
-    required this.bgBottom,
-    required this.accent,
-    required this.accentLight,
-  });
-
-  final Color bgTop;
-  final Color bgMid;
-  final Color bgBottom;
-  final Color accent;
-  final Color accentLight;
-}
-
-class _MetricDivider extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 26,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
-      color: Colors.white.withValues(alpha: 0.1),
-    );
-  }
-}
-
-class _MiniMetric extends StatelessWidget {
-  const _MiniMetric({
-    required this.label,
-    required this.value,
-    this.alignCenter = false,
-    this.alignEnd = false,
-  });
-
+class _BudgetLine extends StatelessWidget {
+  const _BudgetLine(this.label, this.amount);
   final String label;
-  final String value;
-  final bool alignCenter;
-  final bool alignEnd;
+  final int amount;
 
   @override
   Widget build(BuildContext context) {
-    final alignment = alignEnd
-        ? CrossAxisAlignment.end
-        : (alignCenter ? CrossAxisAlignment.center : CrossAxisAlignment.start);
-    return Column(
-      crossAxisAlignment: alignment,
-      children: [
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.54),
-            fontSize: 10.5,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            fontFeatures: [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        overflowAlignment: OverflowBarAlignment.end,
+        spacing: 12,
+        children: [
+          Text(label),
+          RupiahText(amount, size: 14, color: Colors.white),
+        ],
+      ),
     );
   }
 }
@@ -669,10 +305,7 @@ class _BudgetSettingsSheetState extends State<_BudgetSettingsSheet> {
 }
 
 class _EvaluationBanner extends StatelessWidget {
-  const _EvaluationBanner({
-    required this.evaluation,
-    required this.onApply,
-  });
+  const _EvaluationBanner({required this.evaluation, required this.onApply});
 
   final BudgetEvaluation evaluation;
   final VoidCallback onApply;
@@ -738,7 +371,9 @@ class _EvaluationBanner extends StatelessWidget {
               Expanded(
                 child: _EvalStat(
                   label: 'Pemasukan',
-                  value: CurrencyFormatter.formatCompact(evaluation.totalIncome),
+                  value: CurrencyFormatter.formatCompact(
+                    evaluation.totalIncome,
+                  ),
                   color: AppTheme.incomeGreen,
                 ),
               ),
@@ -771,7 +406,7 @@ class _EvaluationBanner extends StatelessWidget {
               height: 1.35,
             ),
           ),
-          if (evaluation.hasAnyData) ...[
+          if (evaluation.hasAnyData && rec.monthlyBudget > 0) ...[
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
@@ -860,10 +495,7 @@ class _AmountField extends StatelessWidget {
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           onChanged: onChanged,
-          decoration: const InputDecoration(
-            prefixText: 'Rp ',
-            hintText: '0',
-          ),
+          decoration: const InputDecoration(prefixText: 'Rp ', hintText: '0'),
         ),
       ],
     );

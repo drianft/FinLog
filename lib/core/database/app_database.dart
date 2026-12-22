@@ -114,7 +114,7 @@ class AppDatabase implements FinanceRepository {
     await db.execute('''
       CREATE TABLE budget_settings (
         id INTEGER PRIMARY KEY CHECK (id = 1),
-        monthly_budget INTEGER NOT NULL DEFAULT 3000000,
+        monthly_budget INTEGER NOT NULL DEFAULT 0,
         fixed_bills INTEGER NOT NULL DEFAULT 0,
         savings_target INTEGER NOT NULL DEFAULT 0,
         reset_day INTEGER NOT NULL DEFAULT 1,

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:finlog/core/theme/app_theme.dart';
 import 'package:finlog/core/utils/currency_formatter.dart';
+import 'package:finlog/core/widgets/rupiah_text.dart';
 import 'package:finlog/features/dashboard/widgets/budget_evaluation_card.dart';
 import 'package:finlog/features/dashboard/widgets/safe_spend_card.dart';
 import 'package:finlog/features/transactions/providers/finance_providers.dart';
@@ -29,8 +30,7 @@ class SummaryScreen extends ConsumerWidget {
             IconButton(
               tooltip: 'Expor Excel (.xlsx)',
               icon: const Icon(Icons.download_rounded),
-              onPressed: () =>
-                  handleExcelExport(context, financeAsync.value!),
+              onPressed: () => handleExcelExport(context, financeAsync.value!),
             ),
           ],
         ],
@@ -81,53 +81,33 @@ class SummaryScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _CashflowCard(
-                      label: 'Pemasukan',
-                      amount: finance.summaryMonthIncome,
-                      color: AppTheme.incomeGreen,
-                      icon: Icons.arrow_downward_rounded,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _CashflowCard(
-                      label: 'Pengeluaran',
-                      amount: finance.summaryMonthExpense,
-                      color: AppTheme.expenseRed,
-                      icon: Icons.arrow_upward_rounded,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.grey.shade200),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Selisih Arus Kas',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    Text(
-                      CurrencyFormatter.formatRupiah(net, showPlusSign: true),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15.5,
-                        color: net >= 0
-                            ? AppTheme.incomeGreen
-                            : AppTheme.expenseRed,
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      _CashflowRow(
+                        label: 'Pemasukan',
+                        amount: finance.summaryMonthIncome,
+                        color: AppTheme.incomeGreen,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 12),
+                      _CashflowRow(
+                        label: 'Pengeluaran',
+                        amount: finance.summaryMonthExpense,
+                        color: AppTheme.expenseRed,
+                      ),
+                      const Divider(height: 28),
+                      _CashflowRow(
+                        label: 'Selisih arus kas',
+                        amount: net,
+                        isNet: true,
+                        color: net < 0
+                            ? AppTheme.expenseRed
+                            : AppTheme.incomeGreen,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 14),
@@ -213,8 +193,9 @@ class SummaryScreen extends ConsumerWidget {
                               children: [
                                 CircleAvatar(
                                   radius: 17,
-                                  backgroundColor:
-                                      color.withValues(alpha: 0.14),
+                                  backgroundColor: color.withValues(
+                                    alpha: 0.14,
+                                  ),
                                   child: Icon(
                                     AppIcons.fromName(item.category.iconName),
                                     size: 16,
@@ -244,14 +225,8 @@ class SummaryScreen extends ConsumerWidget {
                                     ],
                                   ),
                                 ),
-                                Text(
-                                  CurrencyFormatter.formatRupiah(
-                                    item.totalAmount,
-                                  ),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13.5,
-                                  ),
+                                Flexible(
+                                  child: RupiahText(item.totalAmount, size: 15),
                                 ),
                               ],
                             ),
@@ -262,8 +237,9 @@ class SummaryScreen extends ConsumerWidget {
                                 value: ratio.clamp(0.0, 1.0),
                                 minHeight: 7,
                                 backgroundColor: Colors.grey.shade100,
-                                valueColor:
-                                    AlwaysStoppedAnimation<Color>(color),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  color,
+                                ),
                               ),
                             ),
                           ],
@@ -342,7 +318,10 @@ class SummaryScreen extends ConsumerWidget {
                         ),
                         trailing: IconButton(
                           tooltip: 'Hapus aturan',
-                          icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            size: 19,
+                          ),
                           onPressed: () {
                             if (rule.id != null) {
                               ref
@@ -365,62 +344,39 @@ class SummaryScreen extends ConsumerWidget {
   }
 }
 
-class _CashflowCard extends StatelessWidget {
-  const _CashflowCard({
+class _CashflowRow extends StatelessWidget {
+  const _CashflowRow({
     required this.label,
     required this.amount,
     required this.color,
-    required this.icon,
+    this.isNet = false,
   });
-
   final String label;
   final int amount;
   final Color color;
-  final IconData icon;
+  final bool isNet;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 13,
-                backgroundColor: color.withValues(alpha: 0.13),
-                child: Icon(icon, size: 15, color: color),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: Colors.grey.shade600,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+    return OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      overflowAlignment: OverflowBarAlignment.end,
+      spacing: 12,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: isNet ? FontWeight.w700 : FontWeight.w500,
           ),
-          const SizedBox(height: 10),
-          Text(
-            CurrencyFormatter.formatRupiah(amount),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 15,
-              color: color,
-            ),
-          ),
-        ],
-      ),
+        ),
+        RupiahText(
+          amount,
+          size: isNet ? 21 : 17,
+          color: color,
+          showPlusSign: isNet,
+        ),
+      ],
     );
   }
 }

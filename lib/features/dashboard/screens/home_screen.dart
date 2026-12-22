@@ -28,62 +28,34 @@ class HomeScreen extends ConsumerWidget {
     final chat = ref.watch(chatControllerProvider);
     final isCloud = ref.watch(supabaseInitializedProvider);
     final currentUser = ref.watch(currentUserProvider);
-    final isAiConfigured = ref.watch(aiParserServiceProvider).isRemoteConfigured;
+    final isAiConfigured = ref
+        .watch(aiParserServiceProvider)
+        .isRemoteConfigured;
 
     final statusIcon = isCloud && currentUser != null
         ? Icons.cloud_done_rounded
         : (isAiConfigured
-            ? Icons.auto_awesome_rounded
-            : Icons.offline_bolt_rounded);
+              ? Icons.auto_awesome_rounded
+              : Icons.offline_bolt_rounded);
     final statusLabel = isCloud && currentUser != null
-        ? (isAiConfigured ? 'Cloud AI' : 'Cloud')
-        : (isAiConfigured ? 'Hybrid AI' : 'Offline Ready');
+        ? (isAiConfigured ? 'Cloud dan AI aktif' : 'Terhubung ke cloud')
+        : (isAiConfigured ? 'AI hibrida' : 'Mode offline');
 
     return Scaffold(
       appBar: AppBar(
         title: const Row(
           children: [
-            FinLogLogo(
-              size: 34,
-              borderRadius: 10,
-              markScale: 1.15,
-            ),
+            FinLogLogo(size: 34, borderRadius: 10, markScale: 1.15),
             SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('FinLog'),
-                Text(
-                  'Catat keuangan sekilat chat',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-              ],
-            ),
+            Flexible(child: Text('FinLog')),
           ],
         ),
         actions: [
-          Padding(
-            padding: EdgeInsets.only(right: currentUser != null ? 4 : 12),
-            child: Chip(
-              avatar: Icon(
-                statusIcon,
-                size: 15,
-                color: AppTheme.primarySeed,
-              ),
-              label: Text(
-                statusLabel,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              backgroundColor: AppTheme.primarySeed.withValues(alpha: 0.1),
-              side: BorderSide.none,
-              visualDensity: VisualDensity.compact,
+          Tooltip(
+            message: statusLabel,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Icon(statusIcon, size: 22, color: AppTheme.primarySeed),
             ),
           ),
           if (currentUser != null)
@@ -134,7 +106,8 @@ class HomeScreen extends ConsumerWidget {
                       SafeSpendCard(
                         snapshot: finance.safeSpend,
                         settings: finance.budgetSettings,
-                        onEditBudget: () => _openBudgetSheet(context, ref, finance),
+                        onEditBudget: () =>
+                            _openBudgetSheet(context, ref, finance),
                       ),
                       const SizedBox(height: 18),
                       WalletCarousel(
@@ -183,8 +156,10 @@ class HomeScreen extends ConsumerWidget {
               if (chat.warningMessage != null)
                 Container(
                   margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTheme.warningAmber.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(14),
@@ -316,9 +291,7 @@ class HomeScreen extends ConsumerWidget {
               persist: false,
               dismissDirection: DismissDirection.horizontal,
               content: Text(
-                deleted
-                    ? 'Dompet ${existing.name} dihapus'
-                    : 'Dompet tidak bisa dihapus karena masih dipakai transaksi',
+                deleted ? 'Dompet ${existing.name} dihapus' : 'Dompet tidak bisa dihapus karena masih dipakai transaksi',
               ),
             ),
           );
@@ -453,7 +426,9 @@ class HomeScreen extends ConsumerWidget {
         return;
       }
 
-      final verb = result.action == EditActionType.delete ? 'dihapus' : 'diubah';
+      final verb = result.action == EditActionType.delete
+          ? 'dihapus'
+          : 'diubah';
       final learnedSuffix = result.learnedRule != null
           ? ' • Diingat: ${result.learnedRule}'
           : '';

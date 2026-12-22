@@ -114,9 +114,9 @@ void main() {
       await db.close();
     });
 
-    test('seeds Indonesian wallets, categories, and budget settings', () async {
+    test('seeds Indonesian wallets, categories, and zero initial budget settings', () async {
       final wallets = await db.getWallets();
-      expect(wallets.map((w) => w.name).toList(), ['Cash', 'BCA', 'GoPay']);
+      expect(wallets.map((w) => w.name).toList(), ['Cash', 'Bank', 'E-Wallet']);
 
       final expenseCats = await db.getCategories(type: CategoryType.expense);
       expect(
@@ -136,40 +136,42 @@ void main() {
       expect(incomeCats.map((c) => c.name).toList(), ['Gaji', 'Bonus', 'Lainnya']);
 
       final budget = await db.getBudgetSettings();
-      expect(budget.monthlyBudget, greaterThan(0));
+      expect(budget.monthlyBudget, 0);
+      expect(budget.fixedBills, 0);
+      expect(budget.savingsTarget, 0);
     });
 
     test('updates balances atomically for income, expense, transfer, and undo', () async {
       final wallets = await db.getWallets();
       final cash = wallets.firstWhere((w) => w.name == 'Cash');
-      final bca = wallets.firstWhere((w) => w.name == 'BCA');
-      final gopay = wallets.firstWhere((w) => w.name == 'GoPay');
+      final bank = wallets.firstWhere((w) => w.name == 'Bank');
+      final ewallet = wallets.firstWhere((w) => w.name == 'E-Wallet');
       final categories = await db.getCategories();
       final gaji = categories.firstWhere((c) => c.name == 'Gaji');
       final jajan = categories.firstWhere((c) => c.name == 'Jajan');
       final now = DateTime(2026, 12, 13, 9, 0);
 
-      // Income 5.000.000 into BCA
+      // Income 5.000.000 into Bank
       await db.insertTransaction(
         TransactionModel(
           type: TransactionType.income,
           amount: 5000000,
           categoryId: gaji.id,
-          walletId: bca.id!,
+          walletId: bank.id!,
           note: 'Gajian',
           transactionDate: now,
           createdAt: now,
         ),
       );
 
-      // Transfer 500.000 from BCA to GoPay
+      // Transfer 500.000 from Bank to E-Wallet
       await db.insertTransaction(
         TransactionModel(
           type: TransactionType.transfer,
           amount: 500000,
-          walletId: bca.id!,
-          destinationWalletId: gopay.id!,
-          note: 'Topup GoPay',
+          walletId: bank.id!,
+          destinationWalletId: ewallet.id!,
+          note: 'Topup E-Wallet',
           transactionDate: now,
           createdAt: now,
         ),
@@ -190,8 +192,8 @@ void main() {
       );
 
       var updated = await db.getWallets();
-      expect(updated.firstWhere((w) => w.name == 'BCA').balance, 4500000);
-      expect(updated.firstWhere((w) => w.name == 'GoPay').balance, 500000);
+      expect(updated.firstWhere((w) => w.name == 'Bank').balance, 4500000);
+      expect(updated.firstWhere((w) => w.name == 'E-Wallet').balance, 500000);
       expect(updated.firstWhere((w) => w.name == 'Cash').balance, -15000);
 
       // Undo snack expense
@@ -224,7 +226,11 @@ void main() {
       final repo = WebLocalFinanceRepository();
 
       final wallets = await repo.getWallets();
-      expect(wallets.map((w) => w.name), containsAll(['Cash', 'BCA', 'GoPay']));
+      expect(wallets.map((w) => w.name), containsAll(['Cash', 'Bank', 'E-Wallet']));
+      final budget = await repo.getBudgetSettings();
+      expect(budget.monthlyBudget, 0);
+      expect(budget.fixedBills, 0);
+      expect(budget.savingsTarget, 0);
 
       final cash = wallets.firstWhere((w) => w.name == 'Cash');
       final jajan = (await repo.getCategories(type: CategoryType.expense))

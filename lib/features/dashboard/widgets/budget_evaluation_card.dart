@@ -230,7 +230,8 @@ class BudgetEvaluationCard extends StatelessWidget {
               ),
             ),
           ),
-          if (evaluation.hasAnyData) ...[
+          if (evaluation.hasAnyData &&
+              evaluation.recommendation.monthlyBudget > 0) ...[
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(12),

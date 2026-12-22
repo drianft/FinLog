@@ -17,8 +17,8 @@ void main() {
 
   group('BudgetEvaluator', () {
     final settings = BudgetSettings(
-      monthlyBudget: 3000000,
-      fixedBills: 500000,
+      monthlyBudget: 0,
+      fixedBills: 0,
       savingsTarget: 0,
       updatedAt: DateTime(2026, 12, 1),
     );
@@ -122,7 +122,7 @@ void main() {
       expect(eval.insights.join(' '), contains('melebihi pemasukan'));
     });
 
-    test('handles empty first month gracefully', () {
+    test('handles empty first month gracefully with all-zero recommendation', () {
       final eval = BudgetEvaluator.evaluate(
         periodMonth: DateTime(2026, 12, 1),
         totalIncome: 0,
@@ -133,7 +133,33 @@ void main() {
 
       expect(eval.healthStatus, BudgetHealthStatus.belumCukupData);
       expect(eval.hasAnyData, isFalse);
-      expect(eval.recommendation.monthlyBudget, settings.monthlyBudget);
+      expect(eval.recommendation.monthlyBudget, 0);
+      expect(eval.recommendation.fixedBills, 0);
+      expect(eval.recommendation.savingsTarget, 0);
+      expect(eval.recommendation.spendablePool, 0);
+      expect(eval.recommendation.estimatedDailyAllowance, 0);
+    });
+
+    test('keeps recommendation at 0 when no income and budget is 0', () {
+      final eval = BudgetEvaluator.evaluate(
+        periodMonth: DateTime(2026, 12, 1),
+        totalIncome: 0,
+        totalExpense: 50000,
+        breakdown: const [
+          CategoryBreakdown(
+            category: makanCat,
+            totalAmount: 50000,
+            transactionCount: 2,
+          ),
+        ],
+        currentSettings: settings,
+      );
+
+      expect(eval.recommendation.monthlyBudget, 0);
+      expect(eval.recommendation.fixedBills, 0);
+      expect(eval.recommendation.savingsTarget, 0);
+      expect(eval.recommendation.spendablePool, 0);
+      expect(eval.recommendation.estimatedDailyAllowance, 0);
     });
   });
 
@@ -151,7 +177,7 @@ void main() {
       qa = FinanceQaService(db);
 
       final wallets = await db.getWallets();
-      final bca = wallets.firstWhere((w) => w.name == 'BCA');
+      final bank = wallets.firstWhere((w) => w.name == 'Bank');
       final cats = await db.getCategories();
       final gaji = cats.firstWhere((c) => c.name == 'Gaji');
       final makan = cats.firstWhere((c) => c.name == 'Makan & Minum');
@@ -162,7 +188,7 @@ void main() {
           type: TransactionType.income,
           amount: 5000000,
           categoryId: gaji.id,
-          walletId: bca.id!,
+          walletId: bank.id!,
           note: 'Gajian bulan 1',
           transactionDate: DateTime(2026, 12, 1),
           createdAt: now,
@@ -171,7 +197,7 @@ void main() {
           type: TransactionType.expense,
           amount: 950000,
           categoryId: makan.id,
-          walletId: bca.id!,
+          walletId: bank.id!,
           note: 'Makan harian',
           transactionDate: DateTime(2026, 12, 5),
           createdAt: now,
@@ -180,7 +206,7 @@ void main() {
           type: TransactionType.expense,
           amount: 600000,
           categoryId: tagihan.id,
-          walletId: bca.id!,
+          walletId: bank.id!,
           note: 'Bayar listrik & wifi',
           transactionDate: DateTime(2026, 12, 6),
           createdAt: now,

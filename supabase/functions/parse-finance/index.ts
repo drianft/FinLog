@@ -388,7 +388,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const currentDate = payload.currentDate ?? new Date().toISOString();
   const wallets = Array.isArray(payload.wallets) && payload.wallets.length > 0
     ? payload.wallets
-    : ["Cash", "BCA", "GoPay"];
+    : ["Cash", "Bank", "E-Wallet"];
   const expenseCategories = payload.categories?.expense ?? [
     "Makan & Minum",
     "Jajan",

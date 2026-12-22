@@ -123,7 +123,7 @@ Build resmi untuk Android dan iOS dibangkitkan otomatis oleh GitHub Actions ([`b
 | **Tab Kalender Keuangan & Filter Tanggal Cepat** | Tab **Kalender** khusus di navbar bawah dengan grid harian (menampilkan nominal ringkas & titik indikator pengeluaran/pemasukan/transfer) + filter cepat di Beranda (**Semua · Hari ini · Kemarin · 7 Hari · Bulan ini · Pilih Tanggal**). |
 | **Impor & Ekspor Excel (`.xlsx`) & `.csv`** | Ekspor laporan multi-sheet (Dashboard + sheet per bulan) dan impor transaksi dari `.xlsx`/`.csv` dengan pemisahan otomatis kolom **Transfer** & **Dompet Tujuan** (tarik tunai, top-up e-wallet, transfer antar bank). |
 | **Cloud Sync Supabase + Offline-First** | Mendukung akun login/register via **Supabase Auth** & penyimpanan cloud PostgreSQL (`supabase/schema.sql`), dengan fallback lokal SQLite (`sqflite`/`sqflite_common_ffi`) & `SharedPreferences` di Web. |
-| **Multi-Dompet & Transfer Internal** | Seed awal **Cash**, **BCA**, dan **GoPay** (bisa tambah, edit warna/saldo, hapus). Otomatis membedakan transfer antar-dompet sendiri vs transfer keluar ke orang lain. |
+| **Multi-Dompet & Transfer Internal** | Seed awal **Cash**, **Bank**, dan **E-Wallet** (bisa rename, tambah, edit warna/saldo, hapus). Otomatis membedakan transfer antar-dompet sendiri vs transfer keluar ke orang lain. |
 | **Tanya Keuangan (Q&A Chat)** | Ajukan pertanyaan keuangan langsung di kolom chat (pengeluaran per kategori, pengeluaran *kemarin/hari ini/bulan ini*, cek aman beli barang, saldo dompet, hingga evaluasi budget). |
 | **Auto-Learn Merchant** | Mengubah kategori suatu merchant pada kartu konfirmasi otomatis disimpan ke `merchant_rules` agar parsing berikutnya langsung menyesuaikan kebiasaanmu. |
 
@@ -300,7 +300,7 @@ flutter run
 
 lib/
 ├── core/
-│   ├── constants/      # SeedData dompet (Cash, BCA, GoPay), kategori default, & budget awal
+│   ├── constants/      # SeedData dompet (Cash, Bank, E-Wallet), kategori default, & budget awal Rp0
 │   ├── database/       # FinanceRepository, AppDatabase (SQLite), SupabaseFinanceRepository,
 │   │                   # WebLocalFinanceRepository, dan database_initializer lintas platform
 │   ├── models/         # Wallet, Category, TransactionModel, MerchantRule, BudgetSettings

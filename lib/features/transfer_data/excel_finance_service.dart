@@ -263,7 +263,7 @@ class ExcelFinanceService {
 
       for (final tx in monthTxs) {
         activeDays.add(_formatIsoDate(tx.transactionDate));
-        final srcName = walletById[tx.walletId] ?? 'BCA';
+        final srcName = walletById[tx.walletId] ?? 'Bank';
         final dstName = walletById[tx.destinationWalletId];
         if (tx.type == TransactionType.income) {
           monthIncome += tx.amount;
@@ -362,7 +362,7 @@ class ExcelFinanceService {
       for (var i = 0; i < monthTxs.length; i++) {
         final tx = monthTxs[i];
         final r = 6 + i;
-        final walletName = walletById[tx.walletId] ?? 'BCA';
+        final walletName = walletById[tx.walletId] ?? 'Bank';
         final destWalletName = walletById[tx.destinationWalletId];
         final catName = tx.type == TransactionType.transfer
             ? 'Transfer antar dompet'

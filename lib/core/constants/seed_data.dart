@@ -16,7 +16,7 @@ class SeedData {
           createdAt: now,
         ),
         Wallet(
-          name: 'BCA',
+          name: 'Bank',
           type: WalletType.bank,
           balance: 0,
           iconName: 'account_balance',
@@ -25,7 +25,7 @@ class SeedData {
           createdAt: now,
         ),
         Wallet(
-          name: 'GoPay',
+          name: 'E-Wallet',
           type: WalletType.ewallet,
           balance: 0,
           iconName: 'account_balance_wallet',
@@ -102,8 +102,8 @@ class SeedData {
 
   static BudgetSettings initialBudgetSettings(DateTime now) => BudgetSettings(
         id: 1,
-        monthlyBudget: 3000000,
-        fixedBills: 500000,
+        monthlyBudget: 0,
+        fixedBills: 0,
         savingsTarget: 0,
         resetDay: 1,
         updatedAt: now,

@@ -67,8 +67,8 @@ CREATE TABLE IF NOT EXISTS public.merchant_rules (
 -- 5. Budget Settings (1 row per user)
 CREATE TABLE IF NOT EXISTS public.budget_settings (
   user_id UUID PRIMARY KEY DEFAULT auth.uid() REFERENCES auth.users(id) ON DELETE CASCADE,
-  monthly_budget BIGINT NOT NULL DEFAULT 3000000,
-  fixed_bills BIGINT NOT NULL DEFAULT 500000,
+  monthly_budget BIGINT NOT NULL DEFAULT 0,
+  fixed_bills BIGINT NOT NULL DEFAULT 0,
   savings_target BIGINT NOT NULL DEFAULT 0,
   reset_day INTEGER NOT NULL DEFAULT 1,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

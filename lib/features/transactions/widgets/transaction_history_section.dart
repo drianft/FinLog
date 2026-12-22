@@ -5,6 +5,7 @@ import 'package:finlog/core/models/category.dart';
 import 'package:finlog/core/models/transaction_model.dart';
 import 'package:finlog/core/theme/app_theme.dart';
 import 'package:finlog/core/utils/currency_formatter.dart';
+import 'package:finlog/core/widgets/rupiah_text.dart';
 import 'package:finlog/features/transactions/providers/finance_providers.dart';
 
 class TransactionHistorySection extends StatefulWidget {
@@ -83,27 +84,19 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
     ];
     final isSpecificDate =
         widget.filter.datePreset == HistoryDatePreset.specificDate &&
-            widget.filter.selectedDate != null;
+        widget.filter.selectedDate != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          spacing: 8,
           children: [
-            const Text(
-              'Riwayat Transaksi',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(width: 6),
             Text(
-              '(${widget.transactions.length})',
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.grey.shade600,
-                fontWeight: FontWeight.w600,
-              ),
+              'Riwayat transaksi (${widget.transactions.length})',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
-            const Spacer(),
             if (widget.filter.hasActiveFilters)
               TextButton(
                 onPressed: () {
@@ -151,8 +144,9 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
                       preset.label,
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                       ),
                     ),
                     selected: selected,
@@ -182,8 +176,9 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
                       : 'Pilih Tanggal',
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight:
-                        isSpecificDate ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: isSpecificDate
+                        ? FontWeight.w700
+                        : FontWeight.w500,
                     color: isSpecificDate ? AppTheme.primarySeed : null,
                   ),
                 ),
@@ -267,10 +262,7 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
                       ? 'Coba ubah tanggal, kata kunci, atau reset filter.'
                       : 'Cukup ketik di kolom chat di bawah, misalnya:\n"Jajan 15 ribu indomaret"',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.grey.shade600,
-                    fontSize: 12.5,
-                  ),
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12.5),
                 ),
               ],
             ),
@@ -293,9 +285,14 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                    child: Row(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 6,
+                    ),
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      overflowAlignment: OverflowBarAlignment.end,
+                      spacing: 8,
                       children: [
                         Text(
                           CurrencyFormatter.formatDateLabel(day),
@@ -305,21 +302,15 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
                             color: Colors.grey.shade700,
                           ),
                         ),
-                        const Spacer(),
-                        Text(
-                          CurrencyFormatter.formatRupiah(
-                            dailyNet,
-                            showPlusSign: true,
-                          ),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: dailyNet < 0
-                                ? AppTheme.expenseRed
-                                : dailyNet > 0
-                                    ? AppTheme.incomeGreen
-                                    : Colors.grey.shade600,
-                          ),
+                        RupiahText(
+                          dailyNet,
+                          showPlusSign: true,
+                          size: 14,
+                          color: dailyNet < 0
+                              ? AppTheme.expenseRed
+                              : dailyNet > 0
+                              ? AppTheme.incomeGreen
+                              : Colors.black87,
                         ),
                       ],
                     ),
@@ -523,10 +514,7 @@ Future<TransactionModel?> showEditTransactionSheet(
 }
 
 class _EditTransactionSheet extends StatefulWidget {
-  const _EditTransactionSheet({
-    required this.tx,
-    required this.finance,
-  });
+  const _EditTransactionSheet({required this.tx, required this.finance});
 
   final TransactionModel tx;
   final FinanceState finance;
@@ -549,8 +537,9 @@ class _EditTransactionSheetState extends State<_EditTransactionSheet> {
   void initState() {
     super.initState();
     _type = widget.tx.type;
-    _amountController =
-        TextEditingController(text: widget.tx.amount.toString());
+    _amountController = TextEditingController(
+      text: widget.tx.amount.toString(),
+    );
     _noteController = TextEditingController(text: widget.tx.note);
     _walletId = widget.tx.walletId;
     _destinationWalletId = widget.tx.destinationWalletId;
@@ -582,7 +571,8 @@ class _EditTransactionSheetState extends State<_EditTransactionSheet> {
         _destinationWalletId = null;
         final scoped = widget.finance.categoriesFor(next);
         if (!scoped.any((c) => c.id == _categoryId)) {
-          _categoryId = scoped
+          _categoryId =
+              scoped
                   .where((c) => c.name.toLowerCase() == 'lainnya')
                   .firstOrNull
                   ?.id ??
@@ -638,8 +628,9 @@ class _EditTransactionSheetState extends State<_EditTransactionSheet> {
       amount: amount,
       categoryId: _type == TransactionType.transfer ? null : _categoryId,
       walletId: _walletId,
-      destinationWalletId:
-          _type == TransactionType.transfer ? _destinationWalletId : null,
+      destinationWalletId: _type == TransactionType.transfer
+          ? _destinationWalletId
+          : null,
       merchant: widget.tx.merchant,
       note: _noteController.text.trim(),
       transactionDate: _date,
@@ -788,13 +779,13 @@ class _EditTransactionSheetState extends State<_EditTransactionSheet> {
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  children: wallets
-                      .where((w) => w.id != _walletId)
-                      .map((w) {
+                  children: wallets.where((w) => w.id != _walletId).map((w) {
                     final selected = w.id == _destinationWalletId;
                     return ChoiceChip(
-                      label:
-                          Text(w.name, style: const TextStyle(fontSize: 12.5)),
+                      label: Text(
+                        w.name,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
                       selected: selected,
                       onSelected: (_) {
                         if (w.id == null) return;
@@ -824,8 +815,7 @@ class _EditTransactionSheetState extends State<_EditTransactionSheet> {
                   children: categories.map((c) {
                     final selected = c.id == _categoryId;
                     return ChoiceChip(
-                      label:
-                          Text(c.name, style: const TextStyle(fontSize: 12)),
+                      label: Text(c.name, style: const TextStyle(fontSize: 12)),
                       selected: selected,
                       onSelected: (_) {
                         if (c.id == null) return;
@@ -843,8 +833,10 @@ class _EditTransactionSheetState extends State<_EditTransactionSheet> {
                 onTap: _pickDate,
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.grey.shade100,
                     borderRadius: BorderRadius.circular(12),
@@ -919,8 +911,10 @@ class _DetailRow extends StatelessWidget {
           Expanded(
             child: Text(
               value,
-              style:
-                  const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13.5,
+              ),
             ),
           ),
         ],
@@ -959,45 +953,66 @@ class TransactionTile extends StatelessWidget {
         ? '${wallet?.name ?? "Dompet"} → ${destWallet?.name ?? "Tujuan"}'
         : '${category?.name ?? tx.type.label} • ${wallet?.name ?? "Dompet"}';
 
-    final amountText = switch (tx.type) {
-      TransactionType.expense => CurrencyFormatter.formatRupiah(-tx.amount),
-      TransactionType.income =>
-        CurrencyFormatter.formatRupiah(tx.amount, showPlusSign: true),
-      TransactionType.transfer => CurrencyFormatter.formatRupiah(tx.amount),
-    };
-
     final amountColor = switch (tx.type) {
       TransactionType.expense => AppTheme.expenseRed,
       TransactionType.income => AppTheme.incomeGreen,
       TransactionType.transfer => AppTheme.transferBlue,
     };
 
-    return ListTile(
+    final amount = RupiahText(
+      tx.type == TransactionType.expense ? -tx.amount : tx.amount,
+      showPlusSign: tx.type == TransactionType.income,
+      color: amountColor,
+    );
+    return InkWell(
       onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      leading: CircleAvatar(
-        radius: 20,
-        backgroundColor: accentColor.withValues(alpha: 0.13),
-        child: Icon(iconData, size: 19, color: accentColor),
-      ),
-      title: Text(
-        tx.note.isNotEmpty ? tx.note : (category?.name ?? tx.type.label),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-      ),
-      subtitle: Text(
-        subtitle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-      ),
-      trailing: Text(
-        amountText,
-        style: TextStyle(
-          fontWeight: FontWeight.w800,
-          fontSize: 14,
-          color: amountColor,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: accentColor.withValues(alpha: 0.13),
+              child: Icon(iconData, size: 19, color: accentColor),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                overflowAlignment: OverflowBarAlignment.end,
+                spacing: 12,
+                overflowSpacing: 6,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tx.note.isNotEmpty
+                            ? tx.note
+                            : (category?.name ?? tx.type.label),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ],
+                  ),
+                  amount,
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

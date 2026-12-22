@@ -4,8 +4,8 @@ class AppTheme {
   const AppTheme._();
 
   static const Color primarySeed = Color(0xFF0F766E);
-  static const Color expenseRed = Color(0xFFDC2626);
-  static const Color incomeGreen = Color(0xFF059669);
+  static const Color expenseRed = Color(0xFFBB3036);
+  static const Color incomeGreen = Color(0xFF067451);
   static const Color transferBlue = Color(0xFF2563EB);
   static const Color warningAmber = Color(0xFFD97706);
 

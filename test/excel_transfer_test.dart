@@ -86,7 +86,7 @@ Kebutuhan Rumah,1,288000,0.5,,Kebutuhan Rumah,1,288000,0.8
           SeedData.initialCategories[i].copyWith(id: i + 1),
       ];
 
-      final bca = wallets.firstWhere((w) => w.name == 'BCA');
+      final bank = wallets.firstWhere((w) => w.name == 'Bank');
       final cash = wallets.firstWhere((w) => w.name == 'Cash');
       final gaji = categories.firstWhere((c) => c.name == 'Gaji');
       final makan = categories.firstWhere((c) => c.name == 'Makan & Minum');
@@ -98,7 +98,7 @@ Kebutuhan Rumah,1,288000,0.5,,Kebutuhan Rumah,1,288000,0.8
           type: TransactionType.income,
           amount: 5000000,
           categoryId: gaji.id,
-          walletId: bca.id!,
+          walletId: bank.id!,
           note: 'Gajian November',
           transactionDate: DateTime(2026, 11, 1, 9, 0),
           createdAt: ref,
@@ -118,7 +118,7 @@ Kebutuhan Rumah,1,288000,0.5,,Kebutuhan Rumah,1,288000,0.8
           id: 3,
           type: TransactionType.transfer,
           amount: 200000,
-          walletId: bca.id!,
+          walletId: bank.id!,
           destinationWalletId: cash.id!,
           note: 'Ambil Tunai',
           transactionDate: DateTime(2026, 12, 1, 10, 0),
@@ -156,10 +156,10 @@ Kebutuhan Rumah,1,288000,0.5,,Kebutuhan Rumah,1,288000,0.8
       expect(decHeaders, contains('Transfer'));
       expect(decHeaders, contains('Dompet Tujuan'));
       // Row 7 (index 6) is the Ambil Tunai transfer: Pengeluaran must be empty,
-      // Transfer must be 200000, Dompet=BCA, Dompet Tujuan=Cash
+      // Transfer must be 200000, Dompet=Bank, Dompet Tujuan=Cash
       expect(decSheet.rows[6][5]?.value, isNull);
       expect(decSheet.rows[6][6]?.value.toString(), '200000');
-      expect(decSheet.rows[6][8]?.value.toString(), 'BCA');
+      expect(decSheet.rows[6][8]?.value.toString(), 'Bank');
       expect(decSheet.rows[6][9]?.value.toString(), 'Cash');
 
       // Round-trip re-import
@@ -171,10 +171,10 @@ Kebutuhan Rumah,1,288000,0.5,,Kebutuhan Rumah,1,288000,0.8
       expect(reimported.totalIncome, 5000000);
       expect(reimported.totalExpense, 60000);
       expect(reimported.totalTransfer, 200000);
-      expect(reimported.rows[0].walletName, 'BCA');
+      expect(reimported.rows[0].walletName, 'Bank');
       expect(reimported.rows[1].walletName, 'Cash');
       expect(reimported.rows[2].type, TransactionType.transfer);
-      expect(reimported.rows[2].walletName, 'BCA');
+      expect(reimported.rows[2].walletName, 'Bank');
       expect(reimported.rows[2].destinationWalletName, 'Cash');
       expect(reimported.rows[2].combinedNote, 'Ambil Tunai');
       expect(reimported.rows[3].rawCategory, 'Jajan');

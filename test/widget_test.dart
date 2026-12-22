@@ -57,8 +57,8 @@ void main() {
     // Dashboard & seeded wallets visible
     expect(find.text('FinLog'), findsOneWidget);
     expect(find.text('Cash'), findsOneWidget);
-    expect(find.text('BCA'), findsOneWidget);
-    expect(find.text('GoPay'), findsOneWidget);
+    expect(find.text('Bank'), findsWidgets);
+    expect(find.text('E-Wallet'), findsWidgets);
 
     // 1. Type casual transaction into sticky chat bar
     await tester.enterText(
@@ -198,13 +198,17 @@ void main() {
     await tester.pumpAndSettle();
 
     // Filter Home history by "Kemarin" chip
+    final yesterdayChip = find.widgetWithText(ChoiceChip, 'Kemarin');
     await tester.scrollUntilVisible(
-      find.widgetWithText(ChoiceChip, 'Kemarin'),
+      yesterdayChip,
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Kemarin'));
+    await Scrollable.ensureVisible(tester.element(yesterdayChip), alignment: 0.5);
     await tester.pumpAndSettle();
+    await tester.tap(yesterdayChip);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(yesterdayChip).selected, isTrue);
     expect(find.text('Kemarin makan bakso 25rb'), findsWidgets);
 
     // Switch to Kalender tab

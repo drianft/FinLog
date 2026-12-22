@@ -246,7 +246,7 @@ class BudgetEvaluator {
   }) {
     if (totalIncome == 0 && totalExpense == 0) {
       return [
-        'Belum ada transaksi pada $periodLabel. Catat pemasukan (mis. "Gajian 5jt masuk bca") dan pengeluaran harianmu agar FinLog bisa mengevaluasi kebutuhan pentingmu.',
+        'Belum ada transaksi pada $periodLabel. Catat pemasukan (mis. "Gajian 5jt masuk bank") dan pengeluaran harianmu agar FinLog bisa mengevaluasi kebutuhan pentingmu.',
       ];
     }
 
@@ -331,11 +331,33 @@ class BudgetEvaluator {
     required int foodAndDrinkExpense,
     required BudgetSettings currentSettings,
   }) {
+    if (totalIncome == 0 && totalExpense == 0) {
+      return const BudgetRecommendation(
+        monthlyBudget: 0,
+        fixedBills: 0,
+        savingsTarget: 0,
+        spendablePool: 0,
+        estimatedDailyAllowance: 0,
+        rationale:
+            'Belum ada data transaksi; angka rekomendasi masih Rp0. Catat pemasukan serta pengeluaran agar FinLog bisa menghitung saran otomatis.',
+      );
+    }
+
+    if (totalIncome == 0 && currentSettings.monthlyBudget <= 0) {
+      return const BudgetRecommendation(
+        monthlyBudget: 0,
+        fixedBills: 0,
+        savingsTarget: 0,
+        spendablePool: 0,
+        estimatedDailyAllowance: 0,
+        rationale:
+            'Pemasukan dan budget bulanan masih Rp0. Catat pemasukan atau atur budget manual agar rekomendasi bisa dihitung.',
+      );
+    }
+
     final baseBudget = totalIncome > 0
         ? totalIncome
-        : (currentSettings.monthlyBudget > 0
-            ? currentSettings.monthlyBudget
-            : _roundToTenThousand((totalExpense * 1.15).round()));
+        : currentSettings.monthlyBudget;
 
     final suggestedFixedBills = fixedObligationExpense > 0
         ? fixedObligationExpense.clamp(0, baseBudget)
@@ -374,7 +396,7 @@ class BudgetEvaluator {
           'Menggunakan budget saat ini sambil mempertimbangkan pengeluaran penting tercatat (${CurrencyFormatter.formatCompact(essentialExpense)}). Catat pemasukan agar rekomendasi otomatis ikut pemasukanmu.';
     } else {
       rationale =
-          'Belum cukup data transaksi; tetap gunakan pengaturan budget awal dan catat pemasukan serta pengeluaran bulan pertamamu.';
+          'Menggunakan budget saat ini. Catat pemasukan agar rekomendasi otomatis menyesuaikan penghasilanmu.';
     }
 
     return BudgetRecommendation(

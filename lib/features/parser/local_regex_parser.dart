@@ -270,7 +270,7 @@ class LocalRegexParser {
         source: ParseSource.localRegex,
         rawInput: rawInput,
         warningMessage:
-            'Nominal belum terdeteksi. Contoh: "Jajan 15 ribu indomaret" atau "Gajian 5jt masuk bca".',
+            'Nominal belum terdeteksi. Contoh: "Jajan 15 ribu indomaret" atau "Gajian 5jt masuk bank".',
       );
     }
 
@@ -778,7 +778,8 @@ class LocalRegexParser {
     if (RegExp(r'\b(bank|rekening|rek|tabungan|atm)\b').hasMatch(lower)) {
       return wallets.where((w) => w.type == WalletType.bank).firstOrNull;
     }
-    if (RegExp(r'\b(e-?wallet|ewallet|dompet\s*digital)\b').hasMatch(lower)) {
+    if (RegExp(r'\b(e-?wallet|e\s*wallet|ewallet|dompet\s*digital)\b')
+        .hasMatch(lower)) {
       return wallets.where((w) => w.type == WalletType.ewallet).firstOrNull;
     }
 
@@ -799,6 +800,7 @@ class LocalRegexParser {
       'rek',
       'ewallet',
       'e-wallet',
+      'e wallet',
       'dompet digital',
       'go pay',
       'shopee pay',
@@ -815,7 +817,7 @@ class LocalRegexParser {
     } else if (wallet.type == WalletType.bank) {
       result = result.replaceAll(RegExp(r'\b(bank|rekening|rek)\b'), ' ');
     } else if (wallet.type == WalletType.ewallet) {
-      result = result.replaceAll(RegExp(r'\b(e-?wallet|ewallet)\b'), ' ');
+      result = result.replaceAll(RegExp(r'\b(e-?wallet|e\s*wallet|ewallet)\b'), ' ');
     }
     return result.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
@@ -858,7 +860,7 @@ class LocalRegexParser {
         WalletType.bank,
       ),
       (
-        RegExp('\\b$prep\\s+(e-?wallet|ewallet|dompet\\s*digital)\\b'),
+        RegExp('\\b$prep\\s+(e-?wallet|e\\s*wallet|ewallet|dompet\\s*digital)\\b'),
         WalletType.ewallet,
       ),
     ];
@@ -1413,11 +1415,18 @@ class LocalRegexParser {
   List<Wallet> _findMentionedWallets(String lower, List<Wallet> wallets) {
     final found = <(int index, Wallet wallet)>[];
     for (final wallet in wallets) {
-      final aliases = <String>[wallet.name.toLowerCase()];
-      if (wallet.name.toLowerCase() == 'cash') {
+      final wLower = wallet.name.toLowerCase();
+      final aliases = <String>[wLower];
+      if (wLower == 'cash') {
         aliases.addAll(['tunai', 'uang tunai']);
-      } else if (wallet.name.toLowerCase() == 'gopay') {
+      } else if (wLower == 'e-wallet' || wLower == 'ewallet') {
+        aliases.addAll(['ewallet', 'e-wallet', 'e wallet', 'dompet digital']);
+      } else if (wLower == 'bank') {
+        aliases.addAll(['rekening', 'rek']);
+      } else if (wLower == 'gopay') {
         aliases.add('go pay');
+      } else if (wLower == 'shopeepay') {
+        aliases.add('shopee pay');
       }
 
       int? earliest;
@@ -1519,15 +1528,7 @@ class LocalRegexParser {
     String prep,
     List<Wallet> wallets,
   ) {
-    for (final wallet in wallets) {
-      final pattern = RegExp(
-        '\\b$prep\\s+(?:dompet\\s+|rek\\s+|rekening\\s+)?${RegExp.escape(wallet.name.toLowerCase())}\\b',
-      );
-      if (pattern.hasMatch(lower)) {
-        return wallet;
-      }
-    }
-    return null;
+    return _findWalletAfterPrepositionOrAlias(lower, prep, wallets);
   }
 
   // ---------------------------------------------------------------------------
@@ -1541,7 +1542,7 @@ class LocalRegexParser {
       return false;
     }
     return RegExp(
-      r'\b(gaji|gajian|bonus|thr|pemasukan|income|dapet|dapat|terima|uang\s*masuk|masuk\s+(?:ke\s+)?(?:bca|cash|gopay|rekening|dompet)|refund|cashback|komisi|freelance|dibayar)\b',
+      r'\b(gaji|gajian|bonus|thr|pemasukan|income|dapet|dapat|terima|uang\s*masuk|masuk\s+(?:ke\s+)?(?:bank|bca|cash|ewallet|e-wallet|e\s*wallet|gopay|rekening|dompet)|refund|cashback|komisi|freelance|dibayar)\b',
     ).hasMatch(lower);
   }
 
@@ -1575,8 +1576,17 @@ class LocalRegexParser {
       final candidate = diMatch.group(1)?.trim();
       if (candidate != null &&
           candidate.length >= 2 &&
-          !const {'cash', 'bca', 'gopay', 'rumah', 'kantor', 'sini'}
-              .contains(candidate)) {
+          !const {
+            'cash',
+            'bank',
+            'ewallet',
+            'e-wallet',
+            'bca',
+            'gopay',
+            'rumah',
+            'kantor',
+            'sini',
+          }.contains(candidate)) {
         return candidate;
       }
     }

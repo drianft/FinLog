@@ -538,6 +538,8 @@ class FinanceController extends AsyncNotifier<FinanceState> {
       'ke',
       'di',
       'cash',
+      'bank',
+      'ewallet',
       'bca',
       'gopay',
       'kemarin',

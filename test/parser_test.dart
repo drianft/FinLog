@@ -63,9 +63,9 @@ void main() {
       expect(tx.categoryName, 'Keluarga');
     });
 
-    test('3. parses shorthand "25k" with explicit wallet GoPay', () {
+    test('3. parses shorthand "25k" with explicit wallet E-Wallet', () {
       final result = parser.parse(
-        rawInput: 'Ngopi starbucks 25k pakai gopay',
+        rawInput: 'Ngopi starbucks 25k pakai ewallet',
         wallets: wallets,
         categories: categories,
         referenceDate: refDate,
@@ -74,13 +74,13 @@ void main() {
       final tx = result.transactions.first;
       expect(tx.amount, 25000);
       expect(tx.categoryName, 'Jajan');
-      expect(tx.walletName, 'GoPay');
+      expect(tx.walletName, 'E-Wallet');
       expect(tx.merchant, 'starbucks');
     });
 
-    test('4. parses decimal million "1,5jt" with BCA wallet', () {
+    test('4. parses decimal million "1,5jt" with Bank wallet', () {
       final result = parser.parse(
-        rawInput: 'Beli sepatu 1,5jt pakai bca',
+        rawInput: 'Beli sepatu 1,5jt pakai bank',
         wallets: wallets,
         categories: categories,
         referenceDate: refDate,
@@ -89,7 +89,7 @@ void main() {
       final tx = result.transactions.first;
       expect(tx.amount, 1500000);
       expect(tx.categoryName, 'Belanja');
-      expect(tx.walletName, 'BCA');
+      expect(tx.walletName, 'Bank');
     });
 
     test('5. parses multi-transactions separated by "sama"', () {
@@ -109,7 +109,7 @@ void main() {
 
     test('6. parses multi-transactions separated by comma without breaking 1,5jt', () {
       final result = parser.parse(
-        rawInput: 'Bayar kos 1,5jt via bca, bensin pertamina 30rb',
+        rawInput: 'Bayar kos 1,5jt via bank, bensin pertamina 30rb',
         wallets: wallets,
         categories: categories,
         referenceDate: refDate,
@@ -118,15 +118,15 @@ void main() {
       expect(result.transactions.length, 2);
       expect(result.transactions[0].amount, 1500000);
       expect(result.transactions[0].categoryName, 'Tagihan');
-      expect(result.transactions[0].walletName, 'BCA');
+      expect(result.transactions[0].walletName, 'Bank');
       expect(result.transactions[1].amount, 30000);
       expect(result.transactions[1].categoryName, 'Transportasi');
       expect(result.transactions[1].merchant, 'pertamina');
     });
 
-    test('7. detects internal transfer "Topup gopay 200rb dari bca"', () {
+    test('7. detects internal transfer "Topup ewallet 200rb dari bank"', () {
       final result = parser.parse(
-        rawInput: 'Topup gopay 200rb dari bca',
+        rawInput: 'Topup ewallet 200rb dari bank',
         wallets: wallets,
         categories: categories,
         referenceDate: refDate,
@@ -136,13 +136,13 @@ void main() {
       expect(tx.type, TransactionType.transfer);
       expect(tx.isInternalTransfer, isTrue);
       expect(tx.amount, 200000);
-      expect(tx.walletName, 'BCA');
-      expect(tx.destinationWalletName, 'GoPay');
+      expect(tx.walletName, 'Bank');
+      expect(tx.destinationWalletName, 'E-Wallet');
     });
 
-    test('8. detects internal transfer "Tarik tunai bca 500rb" (BCA -> Cash)', () {
+    test('8. detects internal transfer "Tarik tunai bank 500rb" (Bank -> Cash)', () {
       final result = parser.parse(
-        rawInput: 'Tarik tunai bca 500rb',
+        rawInput: 'Tarik tunai bank 500rb',
         wallets: wallets,
         categories: categories,
         referenceDate: refDate,
@@ -151,13 +151,13 @@ void main() {
       final tx = result.transactions.first;
       expect(tx.type, TransactionType.transfer);
       expect(tx.amount, 500000);
-      expect(tx.walletName, 'BCA');
+      expect(tx.walletName, 'Bank');
       expect(tx.destinationWalletName, 'Cash');
     });
 
-    test('9. detects income "Gajian 7,5jt masuk bca"', () {
+    test('9. detects income "Gajian 7,5jt masuk bank"', () {
       final result = parser.parse(
-        rawInput: 'Gajian 7,5jt masuk bca',
+        rawInput: 'Gajian 7,5jt masuk bank',
         wallets: wallets,
         categories: categories,
         referenceDate: refDate,
@@ -167,7 +167,7 @@ void main() {
       expect(tx.type, TransactionType.income);
       expect(tx.amount, 7500000);
       expect(tx.categoryName, 'Gaji');
-      expect(tx.walletName, 'BCA');
+      expect(tx.walletName, 'Bank');
     });
 
     test('10. detects bonus income "Dapet bonus 500k"', () {
@@ -221,7 +221,7 @@ void main() {
       final belanjaCat = categories.firstWhere(
         (c) => c.name == 'Belanja' && c.type == CategoryType.expense,
       );
-      final gopay = wallets.firstWhere((w) => w.name == 'GoPay');
+      final ewallet = wallets.firstWhere((w) => w.name == 'E-Wallet');
 
       final result = parser.parse(
         rawInput: 'Indomaret 42rb',
@@ -232,7 +232,7 @@ void main() {
             id: 1,
             pattern: 'indomaret',
             categoryId: belanjaCat.id!,
-            walletId: gopay.id,
+            walletId: ewallet.id,
             usageCount: 3,
             updatedAt: refDate,
           ),
@@ -242,7 +242,26 @@ void main() {
 
       final tx = result.transactions.first;
       expect(tx.categoryName, 'Belanja');
-      expect(tx.walletName, 'GoPay');
+      expect(tx.walletName, 'E-Wallet');
+    });
+
+    test('13b. still supports custom renamed wallets like BCA and GoPay', () {
+      final customWallets = [
+        wallets[0],
+        wallets[1].copyWith(name: 'BCA'),
+        wallets[2].copyWith(name: 'GoPay'),
+      ];
+      final result = parser.parse(
+        rawInput: 'Topup gopay 200rb dari bca',
+        wallets: customWallets,
+        categories: categories,
+        referenceDate: refDate,
+      );
+
+      final tx = result.transactions.first;
+      expect(tx.type, TransactionType.transfer);
+      expect(tx.walletName, 'BCA');
+      expect(tx.destinationWalletName, 'GoPay');
     });
 
     test('14. returns unknown with helpful warning when no amount present', () {
@@ -288,9 +307,9 @@ void main() {
       expect(result.query?.itemName?.toLowerCase(), contains('sepatu'));
     });
 
-    test('17. detects wallet balance query "saldo gopay berapa?"', () {
+    test('17. detects wallet balance query "saldo ewallet berapa?"', () {
       final result = parser.parse(
-        rawInput: 'saldo gopay berapa?',
+        rawInput: 'saldo ewallet berapa?',
         wallets: wallets,
         categories: categories,
         referenceDate: refDate,
@@ -298,7 +317,7 @@ void main() {
 
       expect(result.intent, ParseIntent.queryFinance);
       expect(result.query?.queryType, FinanceQueryType.walletBalance);
-      expect(result.query?.walletName, 'GoPay');
+      expect(result.query?.walletName, 'E-Wallet');
     });
   });
 

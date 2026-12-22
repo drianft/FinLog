@@ -38,8 +38,8 @@ void main() {
 
       final wallets = await db.getWallets();
       final cash = wallets.firstWhere((w) => w.name == 'Cash');
-      final bca = wallets.firstWhere((w) => w.name == 'BCA');
-      final gopay = wallets.firstWhere((w) => w.name == 'GoPay');
+      final bank = wallets.firstWhere((w) => w.name == 'Bank');
+      final ewallet = wallets.firstWhere((w) => w.name == 'E-Wallet');
       final cats = await db.getCategories();
       final jajan = cats.firstWhere((c) => c.name == 'Jajan');
       final makan = cats.firstWhere((c) => c.name == 'Makan & Minum');
@@ -50,7 +50,7 @@ void main() {
           type: TransactionType.income,
           amount: 5000000,
           categoryId: gaji.id,
-          walletId: bca.id!,
+          walletId: bank.id!,
           note: 'Gajian Desember',
           transactionDate: DateTime(2026, 12, 1),
           createdAt: now,
@@ -58,9 +58,9 @@ void main() {
         TransactionModel(
           type: TransactionType.transfer,
           amount: 400000,
-          walletId: bca.id!,
-          destinationWalletId: gopay.id!,
-          note: 'Topup GoPay',
+          walletId: bank.id!,
+          destinationWalletId: ewallet.id!,
+          note: 'Topup E-Wallet',
           transactionDate: DateTime(2026, 12, 2),
           createdAt: now,
         ),
@@ -78,7 +78,7 @@ void main() {
           type: TransactionType.expense,
           amount: 35000,
           categoryId: jajan.id,
-          walletId: gopay.id!,
+          walletId: ewallet.id!,
           merchant: 'starbucks',
           note: 'Ngopi',
           transactionDate: DateTime(2026, 12, 10),
@@ -136,12 +136,12 @@ void main() {
       expect(answer.highlightValue, contains('Rp300.000'));
     });
 
-    test('answers "saldo gopay berapa?" accurately', () async {
+    test('answers "saldo ewallet berapa?" accurately', () async {
       final wallets = await db.getWallets();
       final cats = await db.getCategories();
 
       final parsed = parser.parse(
-        rawInput: 'saldo gopay berapa?',
+        rawInput: 'saldo ewallet berapa?',
         wallets: wallets,
         categories: cats,
         referenceDate: now,

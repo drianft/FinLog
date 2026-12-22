@@ -52,7 +52,7 @@ class BudgetSettings {
   factory BudgetSettings.fromMap(Map<String, Object?> map) {
     return BudgetSettings(
       id: (map['id'] as num?)?.toInt() ?? 1,
-      monthlyBudget: (map['monthly_budget'] as num?)?.toInt() ?? 3000000,
+      monthlyBudget: (map['monthly_budget'] as num?)?.toInt() ?? 0,
       fixedBills: (map['fixed_bills'] as num?)?.toInt() ?? 0,
       savingsTarget: (map['savings_target'] as num?)?.toInt() ?? 0,
       resetDay: (map['reset_day'] as num?)?.toInt() ?? 1,

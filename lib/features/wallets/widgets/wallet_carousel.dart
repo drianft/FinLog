@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:finlog/core/models/wallet.dart';
 import 'package:finlog/core/theme/app_theme.dart';
-import 'package:finlog/core/utils/currency_formatter.dart';
+import 'package:finlog/core/widgets/rupiah_text.dart';
 
 class WalletCarousel extends StatelessWidget {
   const WalletCarousel({
@@ -25,150 +25,142 @@ class WalletCarousel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            const Text(
-              'Dompet Saya',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Total saldo dompet',
+                    style: TextStyle(fontSize: 14, color: Color(0xFF475569)),
+                  ),
+                  RupiahText(totalBalance, size: 22),
+                ],
+              ),
             ),
             const SizedBox(width: 8),
-            Text(
-              '• Total ${CurrencyFormatter.formatRupiah(totalBalance)}',
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.grey.shade600,
-                fontWeight: FontWeight.w600,
+            if (scale > 1.2 || MediaQuery.sizeOf(context).width < 360)
+              IconButton(
+                tooltip: 'Tambah dompet',
+                onPressed: onAddWallet,
+                icon: const Icon(Icons.add_rounded),
+              )
+            else
+              TextButton.icon(
+                onPressed: onAddWallet,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Tambah'),
               ),
-            ),
-            const Spacer(),
-            TextButton.icon(
-              onPressed: onAddWallet,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Tambah'),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-              ),
-            ),
           ],
         ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 102,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: wallets.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, index) {
-              final wallet = wallets[index];
-              final isSelected = selectedWalletId == wallet.id;
-              final accent = Color(wallet.colorHex);
-
-              return GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onSelectWallet(wallet.id);
-                },
-                onLongPress: () => onEditWallet(wallet),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  width: 152,
-                  padding: const EdgeInsets.all(13),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? accent.withValues(alpha: 0.1)
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: isSelected ? accent : Colors.grey.shade200,
-                      width: isSelected ? 1.8 : 1,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: accent.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              AppIcons.fromName(wallet.iconName),
-                              size: 16,
-                              color: accent,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              wallet.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                          ),
-                          InkWell(
-                            onTap: () => onEditWallet(wallet),
-                            borderRadius: BorderRadius.circular(8),
-                            child: Icon(
-                              Icons.more_vert_rounded,
-                              size: 16,
-                              color: Colors.grey.shade500,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            wallet.type.label,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.grey.shade500,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            CurrencyFormatter.formatRupiah(wallet.balance),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
-                              color: wallet.balance < 0
-                                  ? AppTheme.expenseRed
-                                  : Colors.black87,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final wallet in wallets)
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: _walletCard(wallet, scale),
                 ),
-              );
-            },
+            ],
           ),
         ),
       ],
     );
   }
+
+  Widget _walletCard(Wallet wallet, double scale) {
+    final selected = selectedWalletId != null && selectedWalletId == wallet.id;
+    final accent = Color(wallet.colorHex);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? const Color(0xFFE2F5F0) : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: selected ? AppTheme.primarySeed : const Color(0xFFDCE4E6),
+            width: selected ? 2 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onSelectWallet(wallet.id);
+          },
+          onLongPress: () => onEditWallet(wallet),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: 160 * scale.clamp(1, 1.5)),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 14, bottom: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        selected
+                            ? Icons.check_circle_rounded
+                            : AppIcons.fromName(wallet.iconName),
+                        size: 20,
+                        color: selected ? AppTheme.primarySeed : accent,
+                      ),
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: Text(
+                          wallet.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Edit ${wallet.name}',
+                        onPressed: () => onEditWallet(wallet),
+                        icon: const Icon(Icons.more_vert_rounded, size: 19),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    wallet.type.label,
+                    style: const TextStyle(
+                      color: Color(0xFF475569),
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 14),
+                    child: RupiahText(
+                      wallet.balance,
+                      size: 17,
+                      color: wallet.balance < 0
+                          ? AppTheme.expenseRed
+                          : Colors.black87,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class WalletFormResult {
-  const WalletFormResult({
-    this.wallet,
-    this.deleteRequested = false,
-  });
+  const WalletFormResult({this.wallet, this.deleteRequested = false});
 
   final Wallet? wallet;
   final bool deleteRequested;
@@ -264,9 +256,8 @@ class _WalletFormSheetState extends State<_WalletFormSheet> {
                   IconButton(
                     tooltip: 'Hapus Dompet',
                     onPressed: () {
-                      Navigator.of(context).pop(
-                        const WalletFormResult(deleteRequested: true),
-                      );
+                      Navigator.of(context)
+                          .pop(const WalletFormResult(deleteRequested: true));
                     },
                     icon: const Icon(
                       Icons.delete_outline_rounded,
@@ -351,26 +342,31 @@ class _WalletFormSheetState extends State<_WalletFormSheet> {
                 onPressed: () {
                   final name = _nameController.text.trim();
                   if (name.isEmpty) return;
-                  final balance = int.tryParse(
-                        _balanceController.text.replaceAll(RegExp(r'[^0-9-]'), ''),
+                  final balance =
+                      int.tryParse(
+                        _balanceController.text.replaceAll(
+                          RegExp(r'[^0-9-]'),
+                          '',
+                        ),
                       ) ??
                       0;
-                  final wallet = (widget.existing ??
-                          Wallet(
+                  final wallet =
+                      (widget.existing ??
+                              Wallet(
+                                name: name,
+                                type: _type,
+                                balance: balance,
+                                iconName: _iconForType(_type),
+                                colorHex: _colorHex,
+                                createdAt: DateTime.now(),
+                              ))
+                          .copyWith(
                             name: name,
                             type: _type,
                             balance: balance,
                             iconName: _iconForType(_type),
                             colorHex: _colorHex,
-                            createdAt: DateTime.now(),
-                          ))
-                      .copyWith(
-                    name: name,
-                    type: _type,
-                    balance: balance,
-                    iconName: _iconForType(_type),
-                    colorHex: _colorHex,
-                  );
+                          );
                   Navigator.of(context).pop(WalletFormResult(wallet: wallet));
                 },
                 style: FilledButton.styleFrom(
