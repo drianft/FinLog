@@ -3,29 +3,60 @@ import 'package:material_ui/material_ui.dart';
 class AppTheme {
   const AppTheme._();
 
-  static const Color primarySeed = Color(0xFF0F766E);
-  static const Color expenseRed = Color(0xFFBB3036);
-  static const Color incomeGreen = Color(0xFF067451);
-  static const Color transferBlue = Color(0xFF2563EB);
-  static const Color warningAmber = Color(0xFFD97706);
+  static const Color primarySeed = Color(0xFF0D766E);
+  static const Color evergreen = Color(0xFF104E46);
+  static const Color mint = Color(0xFF76E4C4);
+  static const Color selected = Color(0xFFD5F3E9);
+  static const Color canvas = Color(0xFFF5F8F7);
+  static const Color ink = Color(0xFF172B28);
+  static const Color muted = Color(0xFF506762);
+  static const Color line = Color(0xFFD9E5E0);
+  static const Color expenseRed = Color(0xFFC03942);
+  static const Color incomeGreen = Color(0xFF087A55);
+  static const Color transferBlue = Color(0xFF315F94);
+  static const Color warningAmber = Color(0xFF92550B);
 
   static ThemeData light() {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: primarySeed,
       brightness: Brightness.light,
+      primary: primarySeed,
+      onPrimary: Colors.white,
+      onSurface: ink,
+      onSurfaceVariant: muted,
+      surface: Colors.white,
+      secondaryContainer: selected,
+      onSecondaryContainer: evergreen,
+      outlineVariant: line,
+      error: expenseRed,
     );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: const Color(0xFFF6F8FA),
+      scaffoldBackgroundColor: canvas,
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        indicatorColor: selected,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final active = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 12,
+            color: active ? evergreen : muted,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+          );
+        }),
+      ),
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,
         scrolledUnderElevation: 1,
-        backgroundColor: const Color(0xFFF6F8FA),
+        backgroundColor: canvas,
+        surfaceTintColor: Colors.transparent,
         foregroundColor: colorScheme.onSurface,
         titleTextStyle: TextStyle(
+          fontFamily: 'Roboto',
           color: colorScheme.onSurface,
           fontSize: 20,
           fontWeight: FontWeight.w700,
@@ -37,21 +68,32 @@ class AppTheme {
         color: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: Colors.grey.shade200),
+          side: const BorderSide(color: line),
         ),
         margin: EdgeInsets.zero,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.grey.shade100,
+        fillColor: const Color(0xFFECF2F0),
+        hintStyle: const TextStyle(color: muted),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: primarySeed, width: 1.5),
+        ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
+        ),
       ),
       chipTheme: ChipThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: Colors.white,
+        selectedColor: selected,
+        side: const BorderSide(color: line),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         showDragHandle: true,

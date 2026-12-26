@@ -7,6 +7,7 @@ import 'package:finlog/core/database/web_local_finance_repository.dart';
 import 'package:finlog/core/models/budget_settings.dart';
 import 'package:finlog/core/models/category.dart';
 import 'package:finlog/core/models/transaction_model.dart';
+import 'package:finlog/core/models/wallet.dart';
 import 'package:finlog/core/utils/currency_formatter.dart';
 import 'package:finlog/core/utils/safe_spend_calculator.dart';
 
@@ -217,6 +218,163 @@ void main() {
       expect(rules.first.categoryId, belanja.id);
       expect(rules.first.usageCount, 2);
     });
+
+    test('clearAllTransactions reverts balances or zeros them while preserving metadata', () async {
+      final wallets = await db.getWallets();
+      final cash = wallets.firstWhere((w) => w.name == 'Cash');
+      final bank = wallets.firstWhere((w) => w.name == 'Bank');
+      final now = DateTime(2026, 12, 13, 10, 0);
+
+      // Set non-zero starting balance on Bank
+      await db.updateWallet(bank.copyWith(balance: 200000));
+      final customWallet = await db.insertWallet(
+        Wallet(
+          name: 'SeaBank',
+          type: WalletType.ewallet,
+          balance: 50000,
+          iconName: 'account_balance_wallet',
+          colorHex: 0xFFEA580C,
+          createdAt: now,
+        ),
+      );
+      final customCat = await db.insertCategory(
+        const Category(
+          name: 'Kopi',
+          type: CategoryType.expense,
+          iconName: 'local_cafe',
+          colorHex: 0xFFD97706,
+          isSystem: false,
+        ),
+      );
+      await db.upsertMerchantRule(pattern: 'kopken', categoryId: customCat.id!);
+      await db.saveBudgetSettings(
+        BudgetSettings(
+          monthlyBudget: 3000000,
+          fixedBills: 500000,
+          savingsTarget: 200000,
+          updatedAt: now,
+        ),
+      );
+
+      await db.insertTransactions([
+        TransactionModel(
+          type: TransactionType.income,
+          amount: 100000,
+          walletId: bank.id!,
+          note: 'Bonus',
+          transactionDate: now,
+          createdAt: now,
+        ),
+        TransactionModel(
+          type: TransactionType.expense,
+          amount: 25000,
+          categoryId: customCat.id,
+          walletId: cash.id!,
+          note: 'Kopi',
+          transactionDate: now,
+          createdAt: now,
+        ),
+        TransactionModel(
+          type: TransactionType.transfer,
+          amount: 50000,
+          walletId: bank.id!,
+          destinationWalletId: customWallet.id,
+          note: 'Topup SeaBank',
+          transactionDate: now,
+          createdAt: now,
+        ),
+      ]);
+
+      // Revert balances without zeroing
+      await db.clearAllTransactions(resetWalletBalances: false);
+      expect(await db.getTransactions(), isEmpty);
+      var afterRevert = await db.getWallets();
+      expect(afterRevert.firstWhere((w) => w.name == 'Bank').balance, 200000);
+      expect(afterRevert.firstWhere((w) => w.name == 'Cash').balance, 0);
+      expect(afterRevert.firstWhere((w) => w.name == 'SeaBank').balance, 50000);
+      expect((await db.getCategories()).any((c) => c.name == 'Kopi'), isTrue);
+      expect((await db.getMerchantRules()).length, 1);
+      expect((await db.getBudgetSettings()).monthlyBudget, 3000000);
+
+      // Re-add a transaction and clear with zeroing balances
+      await db.insertTransaction(
+        TransactionModel(
+          type: TransactionType.expense,
+          amount: 10000,
+          categoryId: customCat.id,
+          walletId: cash.id!,
+          note: 'Parkir',
+          transactionDate: now,
+          createdAt: now,
+        ),
+      );
+      await db.clearAllTransactions(resetWalletBalances: true);
+      expect(await db.getTransactions(), isEmpty);
+      final afterZero = await db.getWallets();
+      expect(afterZero.every((w) => w.balance == 0), isTrue);
+      expect((await db.getWallets()).length, 4);
+      expect((await db.getMerchantRules()).length, 1);
+      expect((await db.getBudgetSettings()).monthlyBudget, 3000000);
+    });
+
+    test('resetAllData restores initial default wallets, categories, and budget', () async {
+      final now = DateTime(2026, 12, 13, 10, 0);
+      final wallets = await db.getWallets();
+      await db.updateWallet(wallets.first.copyWith(balance: 750000));
+      await db.insertWallet(
+        Wallet(
+          name: 'DANA',
+          type: WalletType.ewallet,
+          balance: 100000,
+          iconName: 'account_balance_wallet',
+          colorHex: 0xFF0284C7,
+          createdAt: now,
+        ),
+      );
+      final customCat = await db.insertCategory(
+        const Category(
+          name: 'Hobi',
+          type: CategoryType.expense,
+          iconName: 'category',
+          colorHex: 0xFF4F46E5,
+          isSystem: false,
+        ),
+      );
+      await db.upsertMerchantRule(pattern: 'steam', categoryId: customCat.id!);
+      await db.saveBudgetSettings(
+        BudgetSettings(
+          monthlyBudget: 4000000,
+          fixedBills: 1000000,
+          savingsTarget: 500000,
+          updatedAt: now,
+        ),
+      );
+      await db.insertTransaction(
+        TransactionModel(
+          type: TransactionType.expense,
+          amount: 50000,
+          categoryId: customCat.id,
+          walletId: wallets.first.id!,
+          note: 'Game',
+          transactionDate: now,
+          createdAt: now,
+        ),
+      );
+
+      await db.resetAllData();
+
+      final resetWallets = await db.getWallets();
+      expect(resetWallets.length, 3);
+      expect(resetWallets.map((w) => w.name).toList(), ['Cash', 'Bank', 'E-Wallet']);
+      expect(resetWallets.every((w) => w.balance == 0), isTrue);
+      expect((await db.getCategories()).length, 10);
+      expect(await db.getTransactions(), isEmpty);
+      expect(await db.getMerchantRules(), isEmpty);
+      final resetBudget = await db.getBudgetSettings();
+      expect(resetBudget.monthlyBudget, 0);
+      expect(resetBudget.fixedBills, 0);
+      expect(resetBudget.savingsTarget, 0);
+    });
   });
 
   group('WebLocalFinanceRepository', () {
@@ -264,6 +422,82 @@ void main() {
       await reloaded.deleteTransaction(saved.id!);
       final afterDelete = await reloaded.getWallets();
       expect(afterDelete.firstWhere((w) => w.name == 'Cash').balance, 0);
+    });
+
+    test('supports clearAllTransactions and resetAllData with persistence',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = WebLocalFinanceRepository();
+      final now = DateTime(2026, 5, 10);
+
+      final wallets = await repo.getWallets();
+      final bank = wallets.firstWhere((w) => w.name == 'Bank');
+      await repo.updateWallet(bank.copyWith(balance: 300000));
+      final customCat = await repo.insertCategory(
+        const Category(
+          name: 'Kopi',
+          type: CategoryType.expense,
+          iconName: 'local_cafe',
+          colorHex: 0xFFD97706,
+          isSystem: false,
+        ),
+      );
+      await repo.upsertMerchantRule(pattern: 'janji', categoryId: customCat.id!);
+      await repo.saveBudgetSettings(
+        BudgetSettings(
+          monthlyBudget: 2500000,
+          fixedBills: 400000,
+          savingsTarget: 300000,
+          updatedAt: now,
+        ),
+      );
+      await repo.insertTransaction(
+        TransactionModel(
+          type: TransactionType.expense,
+          amount: 25000,
+          categoryId: customCat.id,
+          walletId: bank.id!,
+          note: 'Kopi',
+          transactionDate: now,
+          createdAt: now,
+        ),
+      );
+
+      // Clear transactions and revert balance
+      await repo.clearAllTransactions(resetWalletBalances: false);
+      var reloaded = WebLocalFinanceRepository();
+      expect(await reloaded.getTransactions(), isEmpty);
+      expect(
+        (await reloaded.getWallets()).firstWhere((w) => w.name == 'Bank').balance,
+        300000,
+      );
+      expect((await reloaded.getMerchantRules()).length, 1);
+
+      // Clear transactions and zero balance
+      await reloaded.insertTransaction(
+        TransactionModel(
+          type: TransactionType.income,
+          amount: 100000,
+          walletId: bank.id!,
+          note: 'Tambahan',
+          transactionDate: now,
+          createdAt: now,
+        ),
+      );
+      await reloaded.clearAllTransactions(resetWalletBalances: true);
+      reloaded = WebLocalFinanceRepository();
+      expect(await reloaded.getTransactions(), isEmpty);
+      expect((await reloaded.getWallets()).every((w) => w.balance == 0), isTrue);
+
+      // Full reset
+      await reloaded.resetAllData();
+      reloaded = WebLocalFinanceRepository();
+      final resetWallets = await reloaded.getWallets();
+      expect(resetWallets.length, 3);
+      expect(resetWallets.every((w) => w.balance == 0), isTrue);
+      expect((await reloaded.getCategories()).length, 10);
+      expect(await reloaded.getMerchantRules(), isEmpty);
+      expect((await reloaded.getBudgetSettings()).monthlyBudget, 0);
     });
   });
 }

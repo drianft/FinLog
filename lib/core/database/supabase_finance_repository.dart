@@ -383,6 +383,29 @@ class SupabaseFinanceRepository implements FinanceRepository {
         .eq('user_id', _userId);
   }
 
+  @override
+  Future<void> clearAllTransactions({bool resetWalletBalances = false}) async {
+    await _ensureSeeded();
+    final uid = _userId;
+    await _client.from('transactions').delete().eq('user_id', uid);
+    if (resetWalletBalances) {
+      await _client.from('wallets').update({'balance': 0}).eq('user_id', uid);
+    }
+  }
+
+  @override
+  Future<void> resetAllData() async {
+    final uid = _userId;
+    await _client.from('transactions').delete().eq('user_id', uid);
+    await _client.from('merchant_rules').delete().eq('user_id', uid);
+    await _client.from('wallets').delete().eq('user_id', uid);
+    await _client.from('categories').delete().eq('user_id', uid);
+    await _client.from('budget_settings').delete().eq('user_id', uid);
+    _seededUserId = null;
+    _seedFuture = null;
+    await _ensureSeeded();
+  }
+
   // ---------------------------------------------------------------------------
   // Merchant Rules (Auto-learn)
   // ---------------------------------------------------------------------------

@@ -115,7 +115,8 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
           controller: _searchController,
           onChanged: widget.onSearchChanged,
           decoration: InputDecoration(
-            hintText: 'Cari catatan, merchant, atau kategori...',
+            hintText: 'Cari transaksi atau kategori',
+            fillColor: Colors.white,
             prefixIcon: const Icon(Icons.search_rounded, size: 20),
             suffixIcon: _searchController.text.isNotEmpty
                 ? IconButton(
@@ -151,7 +152,7 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
                     ),
                     selected: selected,
                     showCheckmark: false,
-                    selectedColor: AppTheme.primarySeed.withValues(alpha: 0.16),
+                    selectedColor: AppTheme.selected,
                     visualDensity: VisualDensity.compact,
                     onSelected: (_) {
                       HapticFeedback.selectionClick();
@@ -319,7 +320,7 @@ class _TransactionHistorySectionState extends State<TransactionHistorySection> {
                     color: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(18),
-                      side: BorderSide(color: Colors.grey.shade200),
+                      side: const BorderSide(color: AppTheme.line),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: ListView.separated(
@@ -942,9 +943,7 @@ class TransactionTile extends StatelessWidget {
     final destWallet = finance.walletById(tx.destinationWalletId);
 
     final isTransfer = tx.type == TransactionType.transfer;
-    final accentColor = isTransfer
-        ? AppTheme.transferBlue
-        : Color(category?.colorHex ?? 0xFF64748B);
+    final accentColor = isTransfer ? AppTheme.transferBlue : AppTheme.evergreen;
     final iconData = isTransfer
         ? Icons.swap_horiz_rounded
         : AppIcons.fromName(category?.iconName ?? 'more_horiz');
@@ -1003,7 +1002,7 @@ class TransactionTile extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 13,
-                          color: Color(0xFF475569),
+                          color: AppTheme.muted,
                         ),
                       ),
                     ],

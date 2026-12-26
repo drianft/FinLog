@@ -8,6 +8,7 @@ import 'package:finlog/features/dashboard/widgets/budget_evaluation_card.dart';
 import 'package:finlog/features/dashboard/widgets/safe_spend_card.dart';
 import 'package:finlog/features/transactions/providers/finance_providers.dart';
 import 'package:finlog/features/transfer_data/widgets/excel_transfer_sheet.dart';
+import 'package:finlog/features/transfer_data/widgets/reset_data_sheet.dart';
 
 class SummaryScreen extends ConsumerWidget {
   const SummaryScreen({super.key});
@@ -336,6 +337,8 @@ class SummaryScreen extends ConsumerWidget {
                 ),
               const SizedBox(height: 22),
               ExcelTransferCard(finance: finance),
+              const SizedBox(height: 14),
+              ResetDataCard(finance: finance),
             ],
           );
         },

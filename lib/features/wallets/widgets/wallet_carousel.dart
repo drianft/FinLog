@@ -37,7 +37,7 @@ class WalletCarousel extends StatelessWidget {
                 children: [
                   const Text(
                     'Total saldo dompet',
-                    style: TextStyle(fontSize: 14, color: Color(0xFF475569)),
+                    style: TextStyle(fontSize: 14, color: AppTheme.muted),
                   ),
                   RupiahText(totalBalance, size: 22),
                 ],
@@ -82,11 +82,11 @@ class WalletCarousel extends StatelessWidget {
       selected: selected,
       button: true,
       child: Material(
-        color: selected ? const Color(0xFFE2F5F0) : Colors.white,
+        color: selected ? AppTheme.selected : Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
           side: BorderSide(
-            color: selected ? AppTheme.primarySeed : const Color(0xFFDCE4E6),
+            color: selected ? AppTheme.primarySeed : AppTheme.line,
             width: selected ? 2 : 1,
           ),
         ),
@@ -134,7 +134,7 @@ class WalletCarousel extends StatelessWidget {
                   Text(
                     wallet.type.label,
                     style: const TextStyle(
-                      color: Color(0xFF475569),
+                      color: AppTheme.muted,
                       fontSize: 12,
                     ),
                   ),
@@ -146,7 +146,7 @@ class WalletCarousel extends StatelessWidget {
                       size: 17,
                       color: wallet.balance < 0
                           ? AppTheme.expenseRed
-                          : Colors.black87,
+                          : AppTheme.ink,
                     ),
                   ),
                 ],

@@ -321,6 +321,48 @@ class WebLocalFinanceRepository implements FinanceRepository {
     await _persist();
   }
 
+  @override
+  Future<void> clearAllTransactions({bool resetWalletBalances = false}) async {
+    await _ensureLoaded();
+    if (resetWalletBalances) {
+      _transactions.clear();
+      for (var i = 0; i < _wallets.length; i++) {
+        _wallets[i] = _wallets[i].copyWith(balance: 0);
+      }
+    } else {
+      for (final tx in List<TransactionModel>.from(_transactions)) {
+        _applyBalanceDelta(tx, reverse: true);
+      }
+      _transactions.clear();
+    }
+    await _persist();
+  }
+
+  @override
+  Future<void> resetAllData() async {
+    await _ensureLoaded();
+    final now = DateTime.now();
+    _nextWalletId = 1;
+    _nextCategoryId = 1;
+    _nextTransactionId = 1;
+    _nextRuleId = 1;
+    _wallets
+      ..clear()
+      ..addAll(
+        SeedData.initialWallets(now).map((w) => w.copyWith(id: _nextWalletId++)),
+      );
+    _categories
+      ..clear()
+      ..addAll(
+        SeedData.initialCategories
+            .map((c) => c.copyWith(id: _nextCategoryId++)),
+      );
+    _transactions.clear();
+    _merchantRules.clear();
+    _budgetSettings = SeedData.initialBudgetSettings(now);
+    await _persist();
+  }
+
   void _applyBalanceDelta(TransactionModel tx, {required bool reverse}) {
     final multiplier = reverse ? -1 : 1;
     switch (tx.type) {

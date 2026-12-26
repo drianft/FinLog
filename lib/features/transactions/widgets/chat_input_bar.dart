@@ -50,16 +50,9 @@ class _ChatInputBarState extends State<ChatInputBar> {
     final hasText = _controller.text.trim().isNotEmpty;
 
     return Container(
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: Colors.grey.shade200)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, -3),
-          ),
-        ],
+        border: Border.symmetric(horizontal: BorderSide(color: AppTheme.line)),
       ),
       child: SafeArea(
         top: false,
@@ -67,10 +60,10 @@ class _ChatInputBarState extends State<ChatInputBar> {
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              height: 38,
+              height: 48,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: _quickPrompts.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 6),
                 itemBuilder: (context, index) {
@@ -78,11 +71,12 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   return ActionChip(
                     label: Text(
                       prompt,
-                      style: const TextStyle(fontSize: 11.5),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.evergreen,
+                      ),
                     ),
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    backgroundColor: const Color(0xFFF1F5F9),
+                    backgroundColor: AppTheme.canvas,
                     side: BorderSide.none,
                     onPressed: () => _send(prompt),
                   );
@@ -90,7 +84,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -104,14 +98,13 @@ class _ChatInputBarState extends State<ChatInputBar> {
                       minLines: 1,
                       onChanged: (_) => setState(() {}),
                       onSubmitted: (_) => _send(),
-                      decoration: InputDecoration(
-                        hintText:
-                            'Catat, tanya saldo, atau "Ubah transaksi cash ke Bank"...',
+                      decoration: const InputDecoration(
+                        hintText: 'Catat transaksi atau tanya saldo',
                         hintStyle: TextStyle(
-                          color: Colors.grey.shade500,
-                          fontSize: 13.5,
+                          color: AppTheme.muted,
+                          fontSize: 14,
                         ),
-                        contentPadding: const EdgeInsets.symmetric(
+                        contentPadding: EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 11,
                         ),
@@ -120,8 +113,8 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   ),
                   const SizedBox(width: 8),
                   SizedBox(
-                    height: 46,
-                    width: 46,
+                    height: 48,
+                    width: 48,
                     child: FilledButton(
                       key: const Key('chat_send_button'),
                       onPressed: (hasText && !widget.isParsing) ? _send : null,
@@ -139,7 +132,11 @@ class _ChatInputBarState extends State<ChatInputBar> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Icon(Icons.send_rounded, size: 20),
+                          : const Icon(
+                              Icons.send_rounded,
+                              size: 20,
+                              semanticLabel: 'Kirim',
+                            ),
                     ),
                   ),
                 ],

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:finlog/core/theme/app_theme.dart';
 import 'package:finlog/core/utils/budget_evaluator.dart';
 import 'package:finlog/core/utils/currency_formatter.dart';
+import 'package:finlog/core/widgets/rupiah_text.dart';
 
 class BudgetEvaluationCard extends StatelessWidget {
   const BudgetEvaluationCard({
@@ -19,329 +20,203 @@ class BudgetEvaluationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final (badgeColor, badgeIcon) = switch (evaluation.healthStatus) {
       BudgetHealthStatus.sehat => (
-          AppTheme.incomeGreen,
-          Icons.verified_rounded,
-        ),
+        AppTheme.incomeGreen,
+        Icons.verified_rounded,
+      ),
       BudgetHealthStatus.cukup => (
-          AppTheme.warningAmber,
-          Icons.insights_rounded,
-        ),
+        AppTheme.warningAmber,
+        Icons.insights_rounded,
+      ),
       BudgetHealthStatus.perluEvaluasi => (
-          AppTheme.expenseRed,
-          Icons.warning_amber_rounded,
-        ),
+        AppTheme.expenseRed,
+        Icons.warning_amber_rounded,
+      ),
       BudgetHealthStatus.belumCukupData => (
-          Colors.grey.shade600,
-          Icons.auto_graph_rounded,
-        ),
+        Colors.grey.shade600,
+        Icons.auto_graph_rounded,
+      ),
     };
 
-    final totalBarBase = evaluation.totalIncome > 0
-        ? evaluation.totalIncome
-        : (evaluation.totalExpense > 0 ? evaluation.totalExpense : 1);
-
-    final essentialFlex =
-        ((evaluation.essentialExpense / totalBarBase) * 100).round().clamp(0, 100);
-    final nonEssentialFlex =
-        ((evaluation.nonEssentialExpense / totalBarBase) * 100)
-            .round()
-            .clamp(0, 100 - essentialFlex);
-    final savingsFlex = (100 - essentialFlex - nonEssentialFlex).clamp(0, 100);
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.grey.shade200),
+    final rec = evaluation.recommendation;
+    final allocations = [
+      (
+        label: 'Kebutuhan',
+        color: AppTheme.evergreen,
+        amount: evaluation.essentialExpense,
+        ratio: evaluation.essentialRatio,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      (
+        label: 'Gaya hidup',
+        color: const Color(0xFFCA842D),
+        amount: evaluation.nonEssentialExpense,
+        ratio: evaluation.nonEssentialRatio,
+      ),
+      if (evaluation.hasIncomeData)
+        (
+          label: 'Sisa dana',
+          color: const Color(0xFF56B9A0),
+          amount: evaluation.netCashflow > 0 ? evaluation.netCashflow : 0,
+          ratio: evaluation.savingsRatio,
+        ),
+    ];
+    final details = [
+      for (final item in evaluation.essentialBreakdown)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: 8,
             children: [
-              const Expanded(
-                child: Text(
+              Text(item.category.name),
+              RupiahText(item.totalAmount, size: 14),
+            ],
+          ),
+        ),
+      for (final line in evaluation.insights)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(line, style: const TextStyle(fontSize: 14, height: 1.45)),
+        ),
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: 8,
+              overflowSpacing: 8,
+              children: [
+                const Text(
                   'Evaluasi Keuangan',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: badgeColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(badgeIcon, size: 14, color: badgeColor),
-                    const SizedBox(width: 4),
-                    Text(
-                      evaluation.healthStatus.label,
-                      style: TextStyle(
-                        color: badgeColor,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                    Icon(badgeIcon, size: 17, color: badgeColor),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        evaluation.healthStatus.label,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: badgeColor,
+                        ),
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          // Proporsi Penting vs Gaya Hidup vs Sisa
-          if (evaluation.hasAnyData) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                height: 10,
-                child: Row(
-                  children: [
-                    if (essentialFlex > 0)
-                      Expanded(
-                        flex: essentialFlex,
-                        child: Container(color: AppTheme.primarySeed),
-                      ),
-                    if (nonEssentialFlex > 0)
-                      Expanded(
-                        flex: nonEssentialFlex,
-                        child: Container(color: AppTheme.warningAmber),
-                      ),
-                    if (savingsFlex > 0)
-                      Expanded(
-                        flex: savingsFlex,
-                        child: Container(color: Colors.grey.shade200),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _RatioLegend(
-                    color: AppTheme.primarySeed,
-                    label: 'Penting',
-                    amount: evaluation.essentialExpense,
-                    percent: (evaluation.essentialRatio * 100).round(),
-                  ),
-                ),
-                Expanded(
-                  child: _RatioLegend(
-                    color: AppTheme.warningAmber,
-                    label: 'Gaya Hidup',
-                    amount: evaluation.nonEssentialExpense,
-                    percent: (evaluation.nonEssentialRatio * 100).round(),
-                  ),
-                ),
-                if (evaluation.hasIncomeData)
-                  Expanded(
-                    child: _RatioLegend(
-                      color: AppTheme.incomeGreen,
-                      label: 'Sisa/Tabung',
-                      amount: evaluation.netCashflow > 0
-                          ? evaluation.netCashflow
-                          : 0,
-                      percent: (evaluation.savingsRatio * 100).round(),
-                    ),
-                  ),
               ],
             ),
-            if (evaluation.essentialBreakdown.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Rincian Pengeluaran Penting',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.grey.shade700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: evaluation.essentialBreakdown.map((item) {
-                  final color = Color(item.category.colorHex);
-                  return Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.09),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: color.withValues(alpha: 0.22)),
-                    ),
+            const SizedBox(height: 16),
+            if (evaluation.hasAnyData) ...[
+              if (evaluation.netCashflow >= 0 || !evaluation.hasIncomeData)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(5),
+                  child: SizedBox(
+                    height: 9,
                     child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Icon(
-                          AppIcons.fromName(item.category.iconName),
-                          size: 13,
-                          color: color,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          '${item.category.name}: ${CurrencyFormatter.formatCompact(item.totalAmount)}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: color,
-                          ),
-                        ),
+                        for (final part in allocations)
+                          if (part.amount > 0)
+                            Expanded(
+                              flex: part.amount,
+                              child: ColoredBox(color: part.color),
+                            ),
                       ],
                     ),
-                  );
-                }).toList(),
-              ),
-            ],
-            const SizedBox(height: 12),
-          ],
-          // Poin evaluasi
-          ...evaluation.insights.map(
-            (line) => Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 5),
-                    child: Icon(
-                      Icons.circle,
-                      size: 6,
-                      color: AppTheme.primarySeed,
-                    ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      line,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: Colors.grey.shade800,
-                        height: 1.35,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (evaluation.hasAnyData &&
-              evaluation.recommendation.monthlyBudget > 0) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppTheme.primarySeed.withValues(alpha: 0.07),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+                ),
+              const SizedBox(height: 10),
+              for (final part in allocations)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    spacing: 8,
                     children: [
-                      const Icon(
-                        Icons.auto_awesome_rounded,
-                        size: 15,
-                        color: AppTheme.primarySeed,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.circle, size: 9, color: part.color),
+                          const SizedBox(width: 8),
+                          Flexible(child: Text(part.label)),
+                          const SizedBox(width: 6),
+                          Text(
+                            part.ratio > 0 && part.ratio < 0.01
+                                ? '<1%'
+                                : '${(part.ratio * 100).round()}%',
+                            style: const TextStyle(
+                              color: AppTheme.muted,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 6),
-                      const Text(
-                        'Rekomendasi Budget Berikutnya',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.primarySeed,
-                        ),
-                      ),
+                      RupiahText(part.amount, size: 15),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Budget ${CurrencyFormatter.formatCompact(evaluation.recommendation.monthlyBudget)} • Tagihan ${CurrencyFormatter.formatCompact(evaluation.recommendation.fixedBills)} • Tabungan ${CurrencyFormatter.formatCompact(evaluation.recommendation.savingsTarget)} (≈ ${CurrencyFormatter.formatCompact(evaluation.recommendation.estimatedDailyAllowance)}/hari)',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
+                ),
+              if (details.isNotEmpty)
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  title: const Text(
+                    'Rincian evaluasi',
+                    style: TextStyle(
+                      color: AppTheme.primarySeed,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.tonalIcon(
-                      onPressed: () {
-                        HapticFeedback.lightImpact();
-                        onApplyRecommendation();
-                      },
-                      icon: const Icon(Icons.tune_rounded, size: 16),
-                      label: const Text('Sesuaikan & Terapkan ke Budget'),
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                  expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: details,
+                ),
+            ] else
+              ...details,
+            if (evaluation.hasAnyData && rec.monthlyBudget > 0) ...[
+              const Divider(height: 20),
+              const Text(
+                'Saran anggaran bulan depan',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
               ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _RatioLegend extends StatelessWidget {
-  const _RatioLegend({
-    required this.color,
-    required this.label,
-    required this.amount,
-    required this.percent,
-  });
-
-  final Color color;
-  final String label;
-  final int amount;
-  final int percent;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                '$label ($percent%)',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Colors.grey.shade600,
-                  fontWeight: FontWeight.w600,
+              const SizedBox(height: 6),
+              RupiahText(
+                rec.monthlyBudget,
+                size: 22,
+                color: AppTheme.evergreen,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Tagihan ${CurrencyFormatter.formatCompact(rec.fixedBills)} · Tabungan ${CurrencyFormatter.formatCompact(rec.savingsTarget)}\nSekitar ${CurrencyFormatter.formatRupiah(rec.estimatedDailyAllowance)} per hari',
+                style: const TextStyle(color: AppTheme.muted, height: 1.5),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  onApplyRecommendation();
+                },
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                label: const Text('Sesuaikan anggaran'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
-        const SizedBox(height: 2),
-        Text(
-          CurrencyFormatter.formatCompact(amount),
-          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-        ),
-      ],
+      ),
     );
   }
 }

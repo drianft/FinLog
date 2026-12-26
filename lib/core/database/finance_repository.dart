@@ -47,6 +47,8 @@ abstract class FinanceRepository {
   Future<void> updateTransactions(List<TransactionModel> items);
   Future<TransactionModel?> deleteTransaction(int id);
   Future<void> deleteTransactions(List<int> ids);
+  Future<void> clearAllTransactions({bool resetWalletBalances = false});
+  Future<void> resetAllData();
 
   // Merchant Rules
   Future<List<MerchantRule>> getMerchantRules();

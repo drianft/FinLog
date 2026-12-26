@@ -256,7 +256,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                       fontWeight: FontWeight.w700,
                                       color: label == 'Min'
                                           ? AppTheme.expenseRed
-                                          : const Color(0xFF64748B),
+                                          : AppTheme.muted,
                                     ),
                                   ),
                                 ),
@@ -548,7 +548,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                     ? Colors.white
                                     : col == 6
                                         ? AppTheme.expenseRed
-                                        : const Color(0xFF0F172A),
+                                        : AppTheme.ink,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -581,7 +581,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                   if (summary.income > 0)
                                     _SmallDot(
                                       color: isSelected
-                                          ? const Color(0xFF99F6E4)
+                                          ? AppTheme.mint
                                           : AppTheme.incomeGreen,
                                     ),
                                   if (summary.hasTransfer)

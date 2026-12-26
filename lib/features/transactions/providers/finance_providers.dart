@@ -763,6 +763,24 @@ class FinanceController extends AsyncNotifier<FinanceState> {
     await refresh();
   }
 
+  Future<void> clearAllTransactions({bool resetWalletBalances = false}) async {
+    final db = ref.read(appDatabaseProvider);
+    await db.clearAllTransactions(resetWalletBalances: resetWalletBalances);
+    ref.read(transactionFilterProvider.notifier).clearAll();
+    ref.read(chatControllerProvider.notifier).clearDrafts();
+    ref.read(chatControllerProvider.notifier).clearPendingEdit();
+    await refresh();
+  }
+
+  Future<void> resetAllData() async {
+    final db = ref.read(appDatabaseProvider);
+    await db.resetAllData();
+    ref.read(transactionFilterProvider.notifier).clearAll();
+    ref.read(chatControllerProvider.notifier).clearDrafts();
+    ref.read(chatControllerProvider.notifier).clearPendingEdit();
+    await refresh();
+  }
+
   /// Bulk-imports parsed Excel/CSV rows into the active repository (Supabase Cloud
   /// or local DB), optionally auto-creating missing Excel categories and
   /// converting detected wallet movements into internal `transfer` entries.

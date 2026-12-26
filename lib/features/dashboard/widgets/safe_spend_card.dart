@@ -23,19 +23,23 @@ class SafeSpendCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = switch (snapshot.status) {
-      SafeSpendStatus.aman => const Color(0xFF83E8CD),
+      SafeSpendStatus.aman => AppTheme.mint,
       SafeSpendStatus.waspada => const Color(0xFFFFD479),
-      SafeSpendStatus.melebihi => const Color(0xFFFFABAC),
+      SafeSpendStatus.melebihi => const Color(0xFFFFBFC1),
     };
     final hasLimit = snapshot.dailyAllowance > 0;
     final usage = snapshot.todayUsageRatio;
     return Material(
-      color: const Color(0xFF093B38),
+      color: AppTheme.evergreen,
       borderRadius: BorderRadius.circular(20),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
         child: DefaultTextStyle(
-          style: const TextStyle(color: Color(0xFFD5EAE6), fontSize: 14),
+          style: const TextStyle(
+            fontFamily: 'Roboto',
+            color: Color(0xFFD9EFE8),
+            fontSize: 14,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -52,7 +56,7 @@ class SafeSpendCard extends StatelessWidget {
               ),
               RupiahText(
                 snapshot.safeToSpendToday,
-                size: 36,
+                size: 38,
                 color: snapshot.safeToSpendToday < 0 ? accent : Colors.white,
               ),
               const SizedBox(height: 14),
@@ -75,14 +79,14 @@ class SafeSpendCard extends StatelessWidget {
                 value: usage.clamp(0.0, 1.0),
                 semanticsLabel: 'Pemakaian anggaran harian',
                 color: accent,
-                backgroundColor: const Color(0xFF36615E),
+                backgroundColor: const Color(0xFF386C65),
                 minHeight: 6,
                 borderRadius: BorderRadius.circular(3),
               ),
               const SizedBox(height: 12),
               _BudgetLine('Terpakai hari ini', snapshot.spentToday),
               _BudgetLine('Batas harian', snapshot.dailyAllowance),
-              const Divider(height: 22, color: Color(0xFF426965)),
+              const Divider(height: 22, color: Color(0xFF48776F)),
               _BudgetLine(
                 'Sisa bulan ini (${snapshot.daysRemainingInMonth} hari)',
                 snapshot.remainingMonth,

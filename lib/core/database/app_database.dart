@@ -135,7 +135,7 @@ class AppDatabase implements FinanceRepository {
     await _seedInitialData(db);
   }
 
-  Future<void> _seedInitialData(Database db) async {
+  Future<void> _seedInitialData(DatabaseExecutor db) async {
     final now = DateTime.now();
     final batch = db.batch();
 
@@ -399,6 +399,43 @@ class AppDatabase implements FinanceRepository {
         await txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
         await _applyBalanceDelta(txn, existing, reverse: true);
       }
+    });
+  }
+
+  /// Deletes all transactions and either reverts wallet balances to pre-transaction
+  /// values or resets every wallet balance to 0.
+  @override
+  Future<void> clearAllTransactions({bool resetWalletBalances = false}) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      if (resetWalletBalances) {
+        await txn.delete('transactions');
+        await txn.rawUpdate('UPDATE wallets SET balance = 0');
+      } else {
+        final rows = await txn.query('transactions');
+        await txn.delete('transactions');
+        for (final row in rows) {
+          await _applyBalanceDelta(
+            txn,
+            TransactionModel.fromMap(row),
+            reverse: true,
+          );
+        }
+      }
+    });
+  }
+
+  /// Clears all user data in FK-safe order and re-seeds initial defaults.
+  @override
+  Future<void> resetAllData() async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('transactions');
+      await txn.delete('merchant_rules');
+      await txn.delete('wallets');
+      await txn.delete('categories');
+      await txn.delete('budget_settings');
+      await _seedInitialData(txn);
     });
   }
 

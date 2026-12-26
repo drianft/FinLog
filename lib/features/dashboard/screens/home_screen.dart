@@ -15,6 +15,7 @@ import 'package:finlog/features/transactions/widgets/chat_input_bar.dart';
 import 'package:finlog/features/transactions/widgets/edit_confirm_card.dart';
 import 'package:finlog/features/transactions/widgets/transaction_confirm_card.dart';
 import 'package:finlog/features/transactions/widgets/transaction_history_section.dart';
+import 'package:finlog/features/transfer_data/widgets/reset_data_sheet.dart';
 import 'package:finlog/features/wallets/widgets/wallet_carousel.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -66,6 +67,8 @@ class HomeScreen extends ConsumerWidget {
                 context,
                 ref,
                 email: currentUser.email ?? 'Akun FinLog',
+                finance: financeAsync.value,
+                isCloud: isCloud,
               ),
             ),
         ],
@@ -501,6 +504,8 @@ class HomeScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref, {
     required String email,
+    required FinanceState? finance,
+    required bool isCloud,
   }) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -542,6 +547,52 @@ class HomeScreen extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (finance != null) ...[
+                const SizedBox(height: 12),
+                Material(
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: const BorderSide(color: AppTheme.line),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    key: const Key('account_reset_data_tile'),
+                    leading: const Icon(
+                      Icons.delete_sweep_outlined,
+                      color: AppTheme.expenseRed,
+                    ),
+                    title: const Text(
+                      'Reset Data Aplikasi',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        color: AppTheme.ink,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Hapus semua transaksi atau reset ke awal',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.muted,
+                      ),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppTheme.muted,
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      handleResetData(
+                        context,
+                        ref,
+                        finance: finance,
+                        isCloud: isCloud,
+                      );
+                    },
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
